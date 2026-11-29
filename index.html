@@ -2339,6 +2339,26 @@ html[data-theme=dark] .zwarn {
 .pbig.rd {
   color: var(--rd);
 }
+.hbtn {
+  position: relative;
+}
+.dotb {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--hx);
+  border: 2px solid var(--hb);
+}
+.inl {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  margin: -6px 0 12px;
+}
 @media (prefers-reduced-motion: reduce) {
   .hbub.pop,
   .dd {
@@ -2360,10 +2380,12 @@ var Engine = (function () {
 
   /* Principes financiers personnels (utilisés par le moteur d'allocation, lot 2) */
   var RULES = {
-    dime: { rate: 0.10, inviolable: true },
+    dime: { rate: 0.10, inviolable: true, excludeSources: ['Remboursement'] },
+    epargne: { rate: 0.10 },
+    loisirs: { rate: 0.05 },
+    fondsUrgence: { cible: 1000000, source: 'Fonds d\u2019urgence' },
     priorites: ['dime', 'dettes', 'essentiels', 'epargne', 'projets', 'discretionnaire'],
     objectifZeroDette: true,
-    fondsUrgence: { cible: 1000000 },
     nouvelleDette: 'friction'
   };
 
@@ -2535,11 +2557,154 @@ var Engine = (function () {
     Object.keys(neg).forEach(function (id) {
       add('error', 'negative', 'Compte « ' + accOf(D, id).nom + ' » négatif (' + Math.round(neg[id]) + ') sans emprunt lié');
     });
+    var revs = {};
+    (D.exp || []).forEach(function (x) { if (x.type === 'REV') revs[x.id] = x; });
+    var perRev = {};
+    (D.al || []).forEach(function (a) {
+      if (!revs[a.revId]) { add('warn', 'al_orphan', 'Allocation du ' + a.date + ' sans revenu associé'); return; }
+      perRev[a.revId] = (perRev[a.revId] || 0) + num(a.montant);
+    });
+    Object.keys(perRev).forEach(function (id) {
+      if (perRev[id] > num(revs[id].montant) + 0.5) add('error', 'al_over', 'Revenu du ' + revs[id].date + ' : affecté au-delà de son montant');
+    });
     var unas = movements(D).filter(function (m) { return isUnassigned(D, m.c); }).length;
     if (unas) add('info', 'unassigned', unas + ' mouvement(s) non affecté(s) à un compte');
     var net = sum(movements(D).filter(function (m) { return m.kind === 'tr'; }), function (m) { return m.v; });
     if (Math.abs(net) > 1e-6) add('error', 'tr_net', 'Les virements ne s’annulent pas (écart ' + net + ')');
     return issues;
+  }
+
+
+  /* ===================================================================
+     RÈGLES PERSONNELLES ET ALLOCATION (ZBB : chaque franc affecté, reste = 0)
+     Ordre : dîme (inviolable) > dettes > essentiels > épargne obligatoire > loisirs > surplus
+     =================================================================== */
+  var fmt = function (n) { return String(Math.round(num(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
+
+  /* Règles effectives : valeurs par défaut, surchargées par les réglages (en %) */
+  function rules(D) {
+    var s = D.set || {};
+    var pct = function (k, def) { var v = parseFloat(s[k]); return isFinite(v) && v >= 0 ? v / 100 : def; };
+    var fonds = parseFloat(s.regFonds);
+    return { dime: pct('regDime', RULES.dime.rate), epargne: pct('regEpargne', RULES.epargne.rate), loisirs: pct('regLoisirs', RULES.loisirs.rate), fonds: fonds > 0 ? fonds : RULES.fondsUrgence.cible };
+  }
+
+  /* Revenu soumis à la dîme et à l'épargne : tout revenu sauf les remboursements de créances */
+  var isTithable = function (e) { return e.type === 'REV' && RULES.dime.excludeSources.indexOf(e.source) < 0; };
+
+  function dimeStatus(D, ym) {
+    var r = rules(D), inM = function (e) { return String(e.date).slice(0, 7) === ym; };
+    var base = sum((D.exp || []).filter(function (e) { return isTithable(e) && inM(e); }), function (e) { return e.montant; });
+    var due = Math.round(base * r.dime);
+    var paid = sum((D.exp || []).filter(function (e) { return isDep(e) && e.categorie === 'DIME' && inM(e); }), function (e) { return e.montant; });
+    return { base: base, due: due, paid: paid, remaining: Math.max(0, due - paid) };
+  }
+
+  /* Moyenne mensuelle des n mois précédents (uniquement les mois avec des données) */
+  function monthlyAvg(D, cats, ym, n) {
+    var y = +ym.slice(0, 4), m = +ym.slice(5, 7) - 1, tot = 0, used = 0;
+    for (var k = 1; k <= n; k++) {
+      var d = new Date(y, m - k, 1), key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      var v = sum((D.exp || []).filter(function (e) { return isDep(e) && cats.indexOf(e.categorie) >= 0 && String(e.date).slice(0, 7) === key; }), function (e) { return e.montant; });
+      if (v > 0) { tot += v; used++; }
+    }
+    return used ? Math.round(tot / used) : 0;
+  }
+
+  var alLines = function (a) {
+    if (Array.isArray(a.lignes)) return a.lignes;
+    try { return JSON.parse(a.lignes || '[]'); } catch (e) { return []; }
+  };
+
+  /* Argent déjà affecté ce mois, par poste : évite de financer deux fois le même besoin mensuel */
+  function alreadyAllocated(D, ym) {
+    var out = {}, revIds = {};
+    (D.exp || []).forEach(function (x) { if (x.type === 'REV') revIds[x.id] = 1; });
+    (D.al || []).forEach(function (a) {
+      if (String(a.date).slice(0, 7) !== ym || !revIds[a.revId]) return;
+      alLines(a).forEach(function (l) { out[l.key] = (out[l.key] || 0) + num(l.amt); });
+    });
+    return out;
+  }
+
+  var allocatedFor = function (D, revId, exceptId) {
+    return sum((D.al || []).filter(function (a) { return a.revId === revId && a.id !== exceptId; }), function (a) { return a.montant; });
+  };
+
+  /* Revenus pas (entièrement) affectés, du plus ancien au plus récent */
+  function unallocated(D) {
+    return (D.exp || []).filter(function (e) { return e.type === 'REV'; })
+      .map(function (e) { return { rev: e, left: Math.round(num(e.montant) - allocatedFor(D, e.id)) }; })
+      .filter(function (x) { return x.left > 0; })
+      .sort(function (a, b) { return String(a.rev.date).localeCompare(String(b.rev.date)); });
+  }
+
+  /* Une même ressource ne peut pas être affectée deux fois */
+  function canAllocate(D, revId, amount, exceptId) {
+    var rev = (D.exp || []).find(function (e) { return e.id === revId && e.type === 'REV'; });
+    if (!rev) return { ok: false, left: 0, msg: 'Revenu introuvable' };
+    var left = Math.round(num(rev.montant) - allocatedFor(D, revId, exceptId));
+    if (!(num(amount) > 0)) return { ok: false, left: left, msg: 'Montant requis' };
+    if (num(amount) > left) return { ok: false, left: left, msg: 'Il ne reste que ' + fmt(left) + ' à affecter sur ce revenu' };
+    return { ok: true, left: left };
+  }
+
+  /* Répartition zéro-based d'un montant : la somme des lignes = le montant, toujours */
+  function allocate(p) {
+    var R = p.rules, income = Math.max(0, Math.round(num(p.income)));
+    var base = Math.max(0, Math.min(income, Math.round(num(p.base != null ? p.base : income))));
+    var already = p.already || {}, est = p.estimated || {}, debts = p.debts || [], left = income, lines = [];
+
+    var add = function (key, name, nameEn, want, sub, subEn, extra) {
+      want = Math.max(0, Math.round(want));
+      if (!want) return 0;
+      var give = Math.min(want, left);
+      left -= give;
+      lines.push(Object.assign({ key: key, name: name, nameEn: nameEn, want: want, amt: give, cut: give < want, sub: sub, subEn: subEn }, extra || {}));
+      return give;
+    };
+
+    var dp = Math.round(R.dime * 100);
+    var gDime = add('dime', 'Dîme', 'Tithe', base * R.dime, dp + ' % de ce revenu · inviolable', dp + '% of this income · non-negotiable', { inviolable: true });
+
+    var need = Math.max(0, sum(debts, function (d) { return Math.min(num(d.need), num(d.reste)); }) - num(already.dettes));
+    var k = debts.filter(function (d) { return num(d.need) > 0; }).length;
+    var gDebt = add('dettes', 'Dettes · échéances', 'Debts · due payments', need, k + ' dette' + (k > 1 ? 's' : '') + ' à régler en priorité', k + ' debt' + (k > 1 ? 's' : '') + ' to settle first');
+
+    var basis = function (key) { return est[key] ? ['estimation (pas encore d’historique)', 'estimate (no history yet)'] : ['moyenne des mois passés', 'average of past months']; };
+    add('charges', 'Charges essentielles', 'Essential bills', num(p.charges) - num(already.charges), 'Logement, factures, santé · ' + basis('charges')[0], 'Housing, bills, health · ' + basis('charges')[1]);
+    add('transport', 'Transport', 'Transport', num(p.transport) - num(already.transport), 'Transport · ' + basis('transport')[0], 'Transport · ' + basis('transport')[1]);
+    add('food', 'Alimentation et courses', 'Food and groceries', num(p.food) - num(already.food), 'Inclut ta liste de courses · ' + basis('food')[0], 'Includes your shopping list · ' + basis('food')[1]);
+
+    var epa = Math.round(base * R.epargne), room = Math.max(0, R.fonds - num(p.fundBalance));
+    var toFund = Math.min(epa, room);
+    var gFund = add('fonds', 'Fonds d’urgence', 'Emergency fund', toFund, fmt(p.fundBalance) + ' / ' + fmt(R.fonds) + ' · épargne obligatoire', fmt(p.fundBalance) + ' / ' + fmt(R.fonds) + ' · mandatory savings');
+    var gGoals = add('objectifs', 'Épargne objectifs', 'Goal savings', epa - toFund, 'Épargne obligatoire au-delà du fonds d’urgence', 'Mandatory savings beyond the emergency fund');
+    add('loisirs', 'Loisirs et imprévus', 'Leisure and contingencies', income * R.loisirs, Math.round(R.loisirs * 100) + ' % du revenu', Math.round(R.loisirs * 100) + '% of the income');
+
+    /* Surplus : d'abord le zéro dette, puis une réserve libre : le reste final vaut toujours 0 */
+    var debtLeft = Math.max(0, sum(debts, function (d) { return d.reste; }) - gDebt - num(already.dettes) - num(already.accel));
+    if (left > 0 && debtLeft > 0) {
+      var top = debts.filter(function (d) { return num(d.reste) > 0; })[0];
+      var nm = top ? top.nom : 'tes dettes';
+      add('accel', 'Remboursement accéléré', 'Accelerated repayment', Math.min(left, debtLeft), 'Vers ' + nm + ' · objectif zéro dette', 'Towards ' + (top ? top.nom : 'your debts') + ' · zero-debt goal');
+    }
+    if (left > 0) add('libre', 'Réserve libre', 'Free reserve', left, 'Plus de dette à rembourser : à affecter à un objectif', 'No debt left to repay: assign it to a goal');
+
+    var total = sum(lines, function (l) { return l.amt; });
+    lines.forEach(function (l) { l.pct = income ? Math.round(l.amt / income * 100) : 0; });
+    if (income && lines.length) {
+      var gap = 100 - sum(lines, function (l) { return l.pct; });
+      lines.reduce(function (m, l) { return l.amt > m.amt ? l : m; }, lines[0]).pct += gap;
+    }
+    var wantSum = sum(lines.filter(function (l) { return l.key !== 'accel' && l.key !== 'libre'; }), function (l) { return l.want; });
+    var cut = lines.filter(function (l) { return l.cut; });
+    return {
+      income: income, base: base, lines: lines, total: total, left: income - total,
+      tension: wantSum > income ? { short: wantSum - income, cut: cut.map(function (l) { return l.name; }), cutEn: cut.map(function (l) { return l.nameEn; }) } : null,
+      explain: 'Sur ' + fmt(income) + ' : ' + fmt(gDime) + ' pour la dîme (inviolable), ' + fmt(gDebt) + ' pour tes échéances de dettes, puis les essentiels, ' + fmt(gFund + gGoals) + ' d’épargne obligatoire et le reste pour atteindre zéro.',
+      explainEn: 'Out of ' + fmt(income) + ': ' + fmt(gDime) + ' for the tithe (non-negotiable), ' + fmt(gDebt) + ' for your debt payments, then essentials, ' + fmt(gFund + gGoals) + ' of mandatory savings and the rest to reach zero.'
+    };
   }
 
   return {
@@ -2548,12 +2713,14 @@ var Engine = (function () {
     movements: movements, balance: balance, outflows: outflows, spent: spent,
     debtState: debtState, loanLimit: loanLimit, canSpend: canSpend,
     guard: guard, feeExpense: feeExpense, checkTransfer: checkTransfer,
-    reconcile: reconcile, adjustment: adjustment, monthTotals: monthTotals, integrity: integrity
+    reconcile: reconcile, adjustment: adjustment, monthTotals: monthTotals, integrity: integrity,
+    rules: rules, isTithable: isTithable, dimeStatus: dimeStatus, monthlyAvg: monthlyAvg, alreadyAllocated: alreadyAllocated,
+    unallocated: unallocated, canAllocate: canAllocate, allocate: allocate, alLines: alLines, fmt: fmt
   };
 })();
 </script>
 <script>
-const _n = /* @__PURE__ */ new Date(), S = { items: [], tx: [], set: { devise: "FCFA", nom: "" }, tab: "home", sens: "DETTE", sd: false, exp: [], tr: [], shop: [], acc: [], ca: "ALL", dv: "list", hk: "DEP", ha: "", ao: false, hide: false, cp: 1, bm: "month", bw: 0, bf: "ALL", hv: "ov", hm: 0, rl: 12, em: { y: _n.getFullYear(), m: _n.getMonth() }, cal: { y: _n.getFullYear(), m: _n.getMonth(), sel: _n.getDate() } };
+const _n = /* @__PURE__ */ new Date(), S = { items: [], tx: [], set: { devise: "FCFA", nom: "" }, tab: "home", sens: "DETTE", sd: false, exp: [], tr: [], al: [], shop: [], acc: [], ca: "ALL", dv: "list", hk: "DEP", ha: "", ao: false, hide: false, cp: 1, bm: "month", bw: 0, bf: "ALL", hv: "ov", hm: 0, rl: 12, em: { y: _n.getFullYear(), m: _n.getMonth() }, cal: { y: _n.getFullYear(), m: _n.getMonth(), sel: _n.getDate() } };
 let P = {}, PLAN = "L";
 const $ = (s) => document.querySelector(s), uid = () => Math.random().toString(36).slice(2, 10);
 // === UTILITAIRES ===
@@ -2671,7 +2838,7 @@ async function api(fn, ...a) {
 
 function cacheSave() {
   try {
-    localStorage.setItem("dg_cache", JSON.stringify({ items: S.items, tx: S.tx, set: S.set, exp: S.exp, tr: S.tr, shop: S.shop, acc: S.acc }));
+    localStorage.setItem("dg_cache", JSON.stringify({ items: S.items, tx: S.tx, set: S.set, exp: S.exp, tr: S.tr, al: S.al, shop: S.shop, acc: S.acc }));
   } catch (e) {
   }
 }
@@ -2773,7 +2940,7 @@ function dueIn(i, y, m) {
   if (i.echeance && i.echeance.slice(0, 7) === ym) out.push({ i, day: +i.echeance.slice(8, 10), amount: s.reste || i.montant, paid: 0, fin: 1, st: s.solde ? "ok" : i.echeance < today() ? "late" : "todo" });
   return out;
 }
-const CATS = { ALIM: ["Alimentation", "\u{1F6D2}", "#f0832f"], TRANS: ["Transport", "\u{1F68C}", "#4a8fe0"], LOGE: ["Logement", "\u{1F3E0}", "#8b6cf0"], SANTE: ["Sant\xE9", "\u{1F48A}", "#4fbf6b"], LOIS: ["Loisirs", "\u{1F3AC}", "#d63fdc"], FACT: ["Factures", "\u{1F9FE}", "#f2b73a"], AUTRE: ["Autre", "\u2728", "#9aa0ac"] };
+const CATS = { ALIM: ["Alimentation", "\u{1F6D2}", "#f0832f"], TRANS: ["Transport", "\u{1F68C}", "#4a8fe0"], LOGE: ["Logement", "\u{1F3E0}", "#8b6cf0"], SANTE: ["Sant\xE9", "\u{1F48A}", "#4fbf6b"], LOIS: ["Loisirs", "\u{1F3AC}", "#d63fdc"], FACT: ["Factures", "\u{1F9FE}", "#f2b73a"], DIME: ["D\xEEme", "\u26EA", "#8b6cf0"], AUTRE: ["Autre", "\u2728", "#9aa0ac"] };
 const FREQ = { 7: "Chaque semaine", 14: "Toutes les 2 semaines", 30: "Chaque mois", 60: "Tous les 2 mois", 0: "Une seule fois" };
 const dstr = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const addDays = (ds, n) => {
@@ -2826,10 +2993,16 @@ function shopDue() {
 
 function homeStats() {
   const n = /* @__PURE__ */ new Date(), nm = mkey(n.getFullYear(), n.getMonth()), act = (k) => bySens(k).filter((i) => !st(i).solde), ex = (f) => sum(S.exp.filter(f), (e) => e.montant), sd = shopDue(), tm = Engine.monthTotals(S, nm);
-  return { rD: sum(act("DETTE"), (i) => st(i).reste), rC: sum(act("CREANCE"), (i) => st(i).reste), nl: S.items.filter(late).length, spent: tm.dep, inc: tm.rev, sav: ex((e) => e.type === "EPA"), shN: sd.length, shV: sum(sd, (i) => +i.prix || 0) };
+  return { rD: sum(act("DETTE"), (i) => st(i).reste), rC: sum(act("CREANCE"), (i) => st(i).reste), nl: S.items.filter(late).length, spent: tm.dep, inc: tm.rev, sav: ex((e) => e.type === "EPA"), un: sum(Engine.unallocated(S), (x) => x.left), shN: sd.length, shV: sum(sd, (i) => +i.prix || 0) };
 }
 
 function cowMsgs(h) {
+  const m = cowMsgsBase(h);
+  if (h.un > 0) m.splice(1, 0, L(`Tu as <b class="am2">${shortN(h.un)}</b> de revenus \xE0 affecter : touche \u2726 pour les r\xE9partir.`, `You have <b class="am2">${shortN(h.un)}</b> of income to allocate: tap \u2726 to split it.`));
+  return m;
+}
+
+function cowMsgsBase(h) {
   const a = (v) => `<b class="am2">${shortN(v)}</b>`, m = [];
   const inc = h.inc || 0, debt = h.rD || 0, spent = h.spent || 0, sav = h.sav || 0, shop = h.shV || 0;
   if (S.set.lang === "en") {
@@ -2868,128 +3041,123 @@ let CM = 0;
 
 
 
-/* Répartition ZBB : chaque franc du revenu est affecté à un poste */
-function zbbPlan(amt) {
-  const h = homeStats();
-  const debt = h.rD || 0, spent = h.spent || 0, shop = h.shV || 0, late = h.nl || 0;
-  const income = Math.max(0, Math.round(amt));
-
-  // Besoins, du plus vital au moins vital : l'argent est distribué dans cet ordre
-  const needs = [
-    { name: "Factures", sub: "Moyenne mensuelle observée", want: Math.round(spent * 0.25) || Math.round(income * 0.08) },
-    { name: "Transport", sub: "Moyenne mensuelle observée", want: Math.round(spent * 0.08) || Math.round(income * 0.04) },
-    { name: "Courses planifiées", sub: shop ? "Articles prévus dans les 30 prochains jours" : "Estimation courses du mois", want: shop || Math.round(income * 0.12) },
-    { name: "Dettes prioritaires", sub: late ? `${late} échéance(s) en retard` : "Remboursement prioritaire", want: Math.min(debt, Math.round(income * 0.30)) },
-    { name: "Épargne de sécurité", sub: "10 % du revenu, jusqu’à 1 000 000 FCFA", want: Math.min(Math.round(income * 0.10), 1000000) }
-  ];
-
-  let left = income;
-  const items = needs.map((n) => {
-    const given = Math.min(n.want, left);
-    left -= given;
-    const cut = given < n.want;
-    return { name: n.name, sub: cut ? `${n.sub} · réduit (besoin ${mdot(n.want)})` : n.sub, amt: given };
-  });
-  const need = needs.reduce((t, n) => t + n.want, 0);
-
-  // Règle ZBB : tout franc restant reçoit une affectation, le reste final est toujours 0
-  if (left > 0) {
-    const debtLeft = Math.max(0, debt - items[3].amt);
-    const extra = Math.min(left, debtLeft);
-    if (extra > 0) {
-      items.push({ name: "Remboursement accéléré", sub: "Surplus affecté aux dettes restantes", amt: extra });
-      left -= extra;
-    }
-  }
-  if (left > 0) {
-    items.push({ name: "Loisirs et imprévus", sub: "Reste du revenu, affecté pour atteindre zéro", amt: left });
-    left = 0;
-  }
-
-  // Pourcentages : arrondis, puis ajustés pour que la somme fasse exactement 100 %
-  items.forEach((x) => (x.pct = income ? Math.round((x.amt / income) * 100) : 0));
-  if (income) {
-    const gap = 100 - items.reduce((t, x) => t + x.pct, 0);
-    const big = items.reduce((m, x) => (x.amt > m.amt ? x : m), items[0]);
-    big.pct += gap;
-  }
-
-  const total = items.reduce((t, x) => t + x.amt, 0);
-  return { items, total, income, deficit: Math.max(0, need - income), overflow: income > 0 && need > income };
+/* ===================================================================
+   PLAN D'ALLOCATION (ZBB) : chaque franc d'un revenu reçoit une affectation
+   Ordre : dîme (inviolable) > dettes > essentiels > épargne > loisirs > zéro dette
+   =================================================================== */
+function normAl(a) {
+  return { ...a, lignes: Engine.alLines(a) };
 }
 
-function zbbBody(amt) {
-  const p = zbbPlan(amt);
-  const rows = p.items.map((i) => `
+function allocParams(amount, rev) {
+  const R = Engine.rules(S), ym = today().slice(0, 7);
+  const base = !rev || Engine.isTithable(rev) ? amount : 0;
+  const debts = S.items.filter((i) => i.type === "DETTE" && !st(i).solde).map((i) => {
+    const u = due(i), reste = st(i).reste;
+    const need = u ? (u.next ? 0 : Math.min(u.amount, reste)) : (i.echeance && i.echeance.slice(0, 7) <= ym ? reste : 0);
+    return { nom: i.nom, reste, need, i };
+  }).sort((x, y) => byUrgency(x.i, y.i));
+  const avg = (cats) => Engine.monthlyAvg(S, cats, ym, 3);
+  const guess = (v, ratio) => (v > 0 ? [v, false] : [Math.round(amount * ratio), true]);
+  const charges = guess(avg(["LOGE", "FACT", "SANTE"]), 0.10);
+  const transport = guess(avg(["TRANS"]), 0.05);
+  const food = guess(Math.max(avg(["ALIM"]), sum(shopDue(), (i) => +i.prix || 0)), 0.15);
+  return {
+    income: amount, base, rules: R,
+    debts: debts.map(({ nom, reste, need }) => ({ nom, reste, need })),
+    charges: charges[0], transport: transport[0], food: food[0],
+    estimated: { charges: charges[1], transport: transport[1], food: food[1] },
+    fundBalance: sum(S.exp.filter((e) => e.type === "EPA" && e.source === Engine.RULES.fondsUrgence.source), (e) => e.montant),
+    already: Engine.alreadyAllocated(S, ym)
+  };
+}
+
+function allocBody(r) {
+  const rows = r.lines.map((l) => `
     <div class="zrow">
-      <div class="zl">
-        <b>${esc(i.name)}</b>
-        <small>${esc(i.sub)}</small>
-      </div>
-      <div class="zr">
-        <b>${mdot(i.amt)}</b>
-        <small>${i.pct}%</small>
-      </div>
-    </div>`).join("");
-  return `<div class="zrcp">
-      ${rows}
-      <div class="ztot">
-        <span>Total affecté</span>
-        <span>${mdot(p.total)}</span>
-      </div>
-      <div class="zdiff">
-        <span>Revenu − allocations</span>
-        <span>${mdot(p.income - p.total)}</span>
-      </div>
-    </div>
-    </div>
-    ${p.overflow ? `<div class="zwarn">Tes besoins estimés dépassent ce revenu de ${mdot(p.deficit)} : les postes en fin de liste sont réduits pour que le total reste égal au revenu. Réduis les postes non essentiels ou ajuste les échéances avec tes créanciers.</div>` : ""}`;
+      <div class="zl"><b>${esc(L(l.name, l.nameEn))}</b><small>${esc(L(l.sub, l.subEn))}</small></div>
+      <div class="zr"><b>${mdot(l.amt)}</b><small>${l.pct}%${l.cut ? " \xB7 " + L("r\xE9duit", "reduced") : ""}</small></div>
+    </div>`).join("") || `<div class="zrow"><div class="zl"><small>${L("Saisis un montant pour voir la r\xE9partition.", "Enter an amount to see the split.")}</small></div></div>`;
+  const tension = r.tension ? `<div class="zwarn">${L(
+    `Tension : il manque ${mdot(r.tension.short)} pour couvrir tous les besoins. Postes r\xE9duits : ${r.tension.cut.join(", ")}. La d\xEEme reste intacte ; ajuste les \xE9ch\xE9ances ou r\xE9duis les d\xE9penses non essentielles.`,
+    `Tension: ${mdot(r.tension.short)} short of covering every need. Reduced: ${r.tension.cutEn.join(", ")}. The tithe stays intact; adjust due dates or cut non-essential spending.`
+  )}</div>` : "";
+  return `<div class="zrcp">${rows}
+      <div class="ztot"><span>${L("Total affect\xE9", "Total allocated")}</span><span>${mdot(r.total)}</span></div>
+      <div class="zdiff"><span>${L("Revenu \u2212 allocations", "Income \u2212 allocations")}</span><span>${mdot(r.left)}</span></div>
+    </div>${tension}
+    ${r.income ? `<p class="zfoot" style="margin-top:12px">${esc(L(r.explain, r.explainEn))}</p>` : ""}`;
 }
 
-function zbbModal() {
-  const baseInc = homeStats().inc || 0;
-  // Le montant saisi est conservé tant que le revenu enregistré ne change pas ;
-  // dès qu'un revenu est modifié, la saisie suit automatiquement le nouveau total.
-  let amt = S.zbbSim && S.zbbSim.base === baseInc ? +S.zbbSim.v : baseInc;
+function zbbModal(revId) {
+  const un = Engine.unallocated(S), ym = today().slice(0, 7);
+  if (revId === void 0) revId = un.length ? un[0].rev.id : null;
+  const rev = revId ? S.exp.find((e) => e.id === revId && e.type === "REV") : null;
+  const done = rev ? S.al.filter((a) => a.revId === rev.id) : [];
+  const left = rev ? Math.max(0, Math.round(rev.montant - sum(done, (a) => a.montant))) : 0;
+  let amt = rev ? left : (+S.zbbSim || Engine.monthTotals(S, ym).rev);
+  const dime = Engine.dimeStatus(S, ym);
 
-  sheet(`<h3 class="st">Plan d’allocation — ZBB</h3>
-    <p class="ss">Chaque franc du revenu est affecté à un besoin précis avant toute dépense.</p>
+  const chips = un.slice(0, 6).map((x) => `<button class="fch ${rev && x.rev.id === rev.id ? "on" : ""}" data-a="zbbrev" data-id="${x.rev.id}">${esc(x.rev.source || L("Revenu", "Income"))} \xB7 ${mdot(x.left)}</button>`).join("")
+    + `<button class="fch ${!rev ? "on" : ""}" data-a="zbbrev" data-id="">${L("Simulation", "Simulation")}</button>`;
+  const doneRows = done.map((a) => `<div class="kv"><span>${L("Affect\xE9", "Allocated")} ${fdate(a.date)} \xB7 ${mdot(a.montant)}</span><button data-a="alDel" data-id="${a.id}" style="font-weight:600;color:var(--rd)">${L("Annuler l\u2019allocation", "Cancel allocation")}</button></div>`).join("");
 
+  sheet(`<h3 class="st">${L("Plan d\u2019allocation \u2014 ZBB", "Allocation plan \u2014 ZBB")}</h3>
+    <p class="ss">${L("Chaque franc du revenu est affect\xE9 \xE0 un besoin pr\xE9cis avant toute d\xE9pense.", "Every franc of income is assigned to a specific need before any spending.")}</p>
+    <div class="fchips wrap">${chips}</div>
     <div class="zamt">
       <input id="zbb_amt" type="number" inputmode="decimal" value="${amt || ""}" placeholder="0" style="width:${Math.max(1.4, String(amt || "").length + 0.4)}ch">
       <em>${esc(S.set.devise)}</em>
     </div>
-    ${baseInc > 0 ? `<div class="znote">Revenu enregistré ce mois : ${mdot(baseInc)}</div>` : ""}
-
-    <button class="pp zrecalc" id="zbb_recalc">Recalculer la répartition</button>
-
-    <div id="zbb_body">${zbbBody(amt)}</div>
-
-    <div class="two">
-      <button class="pb" data-a="close">Fermer</button>
-      <button class="pp" id="zbb_valid">Valider le plan</button>
-    </div>
-    <p class="zfoot">Le plan est une recommandation calculée à partir de tes données enregistrées. Il ne crée pas automatiquement de transactions.</p>`);
+    <div class="znote">${rev ? L(`Revenu du ${fdate(rev.date)} \xB7 reste \xE0 affecter ${mdot(left)}`, `Income of ${fdate(rev.date)} \xB7 left to allocate ${mdot(left)}`) : L("Mode simulation : rien n\u2019est enregistr\xE9.", "Simulation mode: nothing is saved.")}</div>
+    ${dime.due > 0 ? `<div class="znote">${L("D\xEEme du mois", "Tithe this month")} : ${mdot(dime.due)} ${L("due", "due")} \xB7 ${mdot(dime.paid)} ${L("vers\xE9e", "paid")}</div>` : ""}
+    <div id="zbb_body" style="margin-top:14px">${allocBody(Engine.allocate(allocParams(amt, rev)))}</div>
+    ${doneRows ? `<div class="box" style="margin-top:14px">${doneRows}</div>` : ""}
+    <div class="two"><button class="pb" data-a="close">${rev && left > 0 ? L("Plus tard", "Later") : L("Fermer", "Close")}</button>${rev && left > 0 ? `<button class="pp" id="zbb_valid">${L("Valider l\u2019allocation", "Confirm allocation")}</button>` : ""}</div>
+    <p class="zfoot">${L("Une allocation est un plan : elle ne d\xE9place aucun argent et ne cr\xE9e aucune transaction.", "An allocation is a plan: it moves no money and creates no transaction.")}</p>`);
 
   const refresh = () => {
     const input = $("#zbb_amt");
-    amt = parseFloat(input.value) || 0;
-    S.zbbSim = { v: amt, base: baseInc };
+    let v = parseFloat(input.value) || 0;
+    if (rev && v > left) {
+      v = left;
+      input.value = left;
+      toast(L(`Il ne reste que ${mdot(left)} \xE0 affecter sur ce revenu`, `Only ${mdot(left)} left to allocate on this income`));
+    }
+    amt = v;
+    if (!rev) S.zbbSim = v;
     input.style.width = Math.max(1.4, input.value.length + 0.4) + "ch";
-    $("#zbb_body").innerHTML = zbbBody(amt);
+    $("#zbb_body").innerHTML = allocBody(Engine.allocate(allocParams(v, rev)));
   };
   $("#zbb_amt").oninput = refresh;
-  $("#zbb_recalc").onclick = refresh;
-  $("#zbb_valid").onclick = () => {
+  if ($("#zbb_valid")) $("#zbb_valid").onclick = () => {
     refresh();
-    const p = zbbPlan(amt);
-    const plan = { amt, total: p.total, items: p.items, date: today() };
-    S.set.zbbPlan = JSON.stringify(plan);
-    sync("saveSettings", { zbbPlan: S.set.zbbPlan });
+    const chk = Engine.canAllocate(S, rev.id, amt);
+    if (!chk.ok) return toast(chk.msg);
+    const res = Engine.allocate(allocParams(amt, rev));
+    const rec = { id: uid(), revId: rev.id, montant: amt, date: today(), lignes: res.lines.map((l) => ({ key: l.key, amt: l.amt })), creeLe: (/* @__PURE__ */ new Date()).toISOString().slice(0, 16).replace("T", " ") };
+    S.al.push(rec);
+    sync("saveAllocation", { ...rec, lignes: JSON.stringify(rec.lignes) });
     closeSheet();
-    toast("Plan ZBB validé");
     render();
+    toast(L("Allocation valid\xE9e", "Allocation confirmed"));
   };
+}
+
+function alDel(id) {
+  const k = S.al.findIndex((x) => x.id === id);
+  if (k < 0) return;
+  const a = S.al[k];
+  S.al.splice(k, 1);
+  sync("setDeleted", "al", id, true);
+  render();
+  zbbModal(a.revId);
+  toast(L("Allocation annul\xE9e", "Allocation cancelled"), () => {
+    S.al.push(a);
+    sync("setDeleted", "al", id, false);
+    render();
+    zbbModal(a.revId);
+  });
 }
 
 function cowSay(step) {
@@ -3008,7 +3176,7 @@ function accueil() {
   S.cp = 0;
   CM = CM % m.length;
   const card = (t, v, k, extra, badge, cls) => `<button class="hcard ${cls || ""}" data-a="hgo" data-t="${k}"><div class="hct">${t}</div><div class="hcv"><span class="am2">${dot(v)}</span>${CHEVR}${badge || ""}</div>${extra || ""}</button>`;
-  return `<div class="hmx ${S.hide ? "hid" : ""}"><div class="hbar"><button class="hbtn" data-a="hide" aria-label="${S.hide ? "Afficher" : "Masquer"} les montants">${SVG(S.hide ? EYEOFF : EYE)}</button><div class="hbr"><button class="hbtn dark" data-a="zbb" aria-label="Plan d\u2019allocation ZBB">${ZBBICO}</button><button class="hbtn" data-a="gear" aria-label="R\xE9glages">${SVG(IC.gear)}</button></div></div>
+  return `<div class="hmx ${S.hide ? "hid" : ""}"><div class="hbar"><button class="hbtn" data-a="hide" aria-label="${S.hide ? "Afficher" : "Masquer"} les montants">${SVG(S.hide ? EYEOFF : EYE)}</button><div class="hbr"><button class="hbtn dark" data-a="zbb" aria-label="Plan d\u2019allocation ZBB">${ZBBICO}${h.un > 0 ? '<i class="dotb"></i>' : ""}</button><button class="hbtn" data-a="gear" aria-label="R\xE9glages">${SVG(IC.gear)}</button></div></div>
   <div class="hsc"><div class="hbub${pop}" id="cb"><span>${m[CM]}</span></div><button class="hadvb" data-a="cow" aria-label="Conseil suivant">${ADV}</button></div>
   <div class="hpickw"><button class="hpill" data-a="hsel">${HL[hk] || "D\xE9penses"}${SVG(CHEV)}</button></div>
   <div class="hamt${+ha > 0 ? " on" : ""}"><input id="h_amt" type="number" inputmode="decimal" placeholder="0" value="${esc(ha)}" style="width:${Math.max(1.2, String(ha).length + 0.2)}ch;font-size:${hfs(String(ha).length)}px"><em>${esc(S.set.devise)}</em><button class="hplus" data-a="hadd" aria-label="Ajouter">+</button></div>
@@ -3055,7 +3223,7 @@ document.addEventListener("keydown", (e) => {
 });
 // === COMPTES ET OPÉRATIONS ===
 const isDep = Engine.isDep;
-const DEFS = { REV: ["Salaire", "Business", "Freelance", "Cadeau", "Remboursement"], EPA: ["Compte \xE9pargne", "Tontine", "Cash", "Mobile money", "Investissement"] };
+const DEFS = { REV: ["Salaire", "Business", "Freelance", "Cadeau", "Remboursement"], EPA: ["Fonds d\u2019urgence", "Compte \xE9pargne", "Tontine", "Cash", "Mobile money", "Investissement"] };
 const custom = (k) => {
   try {
     const a = JSON.parse(S.set[k] || "[]");
@@ -3304,6 +3472,7 @@ function budgetTab() {
   const dep = daily("DEP"), rev = daily("REV"), epa = daily("EPA");
   const tDep = total(dep), tRev = total(rev), tEpa = total(epa);
   const amount = { ALL: tDep, DEP: tDep, REV: tRev, EPA: tEpa }[f];
+  const unal = sum(Engine.unallocated(S), (x) => x.left);
   const budgetLine = bud && !P2.week ? `de d\xE9penses d\xE9j\xE0 effectu\xE9es sur <b>${mdot(bud)}</b> de ton budget du mois.${tDep > bud ? ` <span class="rd">Budget d\xE9pass\xE9 de ${mdot(tDep - bud)}.</span>` : ""}` : P2.week ? "de d\xE9penses effectu\xE9es cette semaine." : "de d\xE9penses ce mois-ci.";
   const sub = {
     ALL: budgetLine,
@@ -3328,6 +3497,7 @@ function budgetTab() {
   return `<div class="pcard">
       <div class="pbig">${dot(amount)}<em>${esc(S.set.devise)}</em></div>
       <div class="psub">${sub}</div>
+      ${f === "REV" && unal > 0 ? `<button class="inl" data-a="zbb">${mdot(unal)} ${L("\xE0 affecter", "to allocate")} \u2192</button>` : ""}
       <div class="fchips">${chips}</div>
       ${periodToggle()}${chart}${periodNav(P2)}
     </div>
@@ -3744,6 +3914,7 @@ function expForm(id, pre) {
     closeSheet();
     render();
     sync("saveExpense", o);
+    if (o.type === "REV" && k < 0) setTimeout(() => zbbModal(o.id), 300);
   };
 }
 // === COURSES ===
@@ -3899,7 +4070,7 @@ function setTab() {
   return `<div class="hl" style="margin-top:0">Profil</div><div class="box"><div class="kv"><span>Pr\xE9nom</span><input id="s_nom" placeholder="Optionnel" value="${esc(S.set.nom)}"></div><div class="kv"><span>Devise</span><select id="f_dev">${opt(["FCFA", "\u20AC", "$", "\xA3"].map((d) => [d, d]), S.set.devise)}</select></div><div class="kv"><span>Langue</span><select id="s_lang">${opt([["fr", "Fran\xE7ais"], ["en", "English"]], S.set.lang || "fr")}</select></div></div>
   <div class="hl">Apparence</div><div class="seg">${[["auto", "Auto"], ["light", "Clair"], ["dark", "Sombre"]].map(([k, l]) => `<button class="${th === k ? "on" : ""}" data-a="theme" data-t="${k}">${l}</button>`).join("")}</div>
   <div class="hl">Habitudes</div><div class="box"><div class="kv"><span>Moyen de paiement par d\xE9faut</span><select id="s_moy">${opt(Object.entries(MOY), S.set.moyen || "ESPECES")}</select></div><div class="kv"><span>Compte par d\xE9faut</span><select id="s_cpt">${opt([["", "Aucun"], ...S.acc.map((a) => [a.id, a.nom])], S.set.compteDef || "")}</select></div><div class="kv"><span>Signaler une \xE9ch\xE9ance</span><select id="s_soon">${opt([3, 5, 7, 10, 15].map((n) => [n, n + " j avant"]), S.set.soonDays || 7)}</select></div></div>
-  <div class="hl">D\xE9penses</div><div class="box"><div class="kv"><span>Budget mensuel</span><input id="s_bud" type="number" inputmode="decimal" placeholder="0" value="${S.set.budget || ""}"></div></div><div class="hl">Donn\xE9es</div><div class="box"><div class="kv"><span>V\xE9rifier la coh\xE9rence</span><button data-a="integrity" style="font-weight:600">Lancer</button></div></div><div class="hl">Connexion</div><div class="box"><div class="kv"><span>Google Sheet</span><button data-a="reset" style="font-weight:600;color:var(--rd)">Modifier</button></div></div><div class="hl">\xC0 propos</div><div class="box"><div class="kv"><span>Dettes \xB7 Cr\xE9ances</span><b>${bySens("DETTE").length} \xB7 ${bySens("CREANCE").length}</b></div><div class="kv"><span>Op\xE9rations enregistr\xE9es</span><b>${S.tx.length}</b></div></div>`;
+  <div class="hl">D\xE9penses</div><div class="box"><div class="kv"><span>Budget mensuel</span><input id="s_bud" type="number" inputmode="decimal" placeholder="0" value="${S.set.budget || ""}"></div></div><div class="hl">R\xE8gles financi\xE8res</div><div class="box">${(() => { const R = Engine.rules(S); return `<div class="kv"><span>D\xEEme (%)</span><input id="s_rdime" type="number" inputmode="decimal" value="${Math.round(R.dime * 100)}"></div><div class="kv"><span>\xC9pargne obligatoire (%)</span><input id="s_repa" type="number" inputmode="decimal" value="${Math.round(R.epargne * 100)}"></div><div class="kv"><span>Loisirs et impr\xE9vus (%)</span><input id="s_rlois" type="number" inputmode="decimal" value="${Math.round(R.loisirs * 100)}"></div><div class="kv"><span>Fonds d\u2019urgence (cible)</span><input id="s_rfond" type="number" inputmode="decimal" value="${R.fonds}"></div>`; })()}</div><div class="hl">Donn\xE9es</div><div class="box"><div class="kv"><span>V\xE9rifier la coh\xE9rence</span><button data-a="integrity" style="font-weight:600">Lancer</button></div></div><div class="hl">Connexion</div><div class="box"><div class="kv"><span>Google Sheet</span><button data-a="reset" style="font-weight:600;color:var(--rd)">Modifier</button></div></div><div class="hl">\xC0 propos</div><div class="box"><div class="kv"><span>Dettes \xB7 Cr\xE9ances</span><b>${bySens("DETTE").length} \xB7 ${bySens("CREANCE").length}</b></div><div class="kv"><span>Op\xE9rations enregistr\xE9es</span><b>${S.tx.length}</b></div></div>`;
 }
 const IC = { home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>', debts: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>', exp: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10.5h18M7 15h3"/>', shop: '<path d="M3 4h2.5l2 11h10l2-8H7"/><circle cx="9.5" cy="19" r="1.2"/><circle cx="16.5" cy="19" r="1.2"/>', gear: '<path d="M19.05 10.11L21.48 10.50L21.48 13.50L19.05 13.89A7.3 7.3 0 0 1 18.32 15.65L19.77 17.64L17.64 19.77L15.65 18.32A7.3 7.3 0 0 1 13.89 19.05L13.50 21.48L10.50 21.48L10.11 19.05A7.3 7.3 0 0 1 8.35 18.32L6.36 19.77L4.23 17.64L5.68 15.65A7.3 7.3 0 0 1 4.95 13.89L2.52 13.50L2.52 10.50L4.95 10.11A7.3 7.3 0 0 1 5.68 8.35L4.23 6.36L6.36 4.23L8.35 5.68A7.3 7.3 0 0 1 10.11 4.95L10.50 2.52L13.50 2.52L13.89 4.95A7.3 7.3 0 0 1 15.65 5.68L17.64 4.23L19.77 6.36L18.32 8.35A7.3 7.3 0 0 1 19.05 10.11Z"/><circle cx="12" cy="12" r="3.1"/>' };
 const TABS = { home: ["Accueil", accueil, IC.home], debts: ["Dettes", debtsView, IC.debts], exp: ["Budget", budgetTab, IC.exp], shop: ["Courses", shopTab, IC.shop] };
@@ -4324,6 +4495,8 @@ document.addEventListener("click", (e) => {
   else if (a === "rec") recSheet(id);
   else if (a === "ajuDel") ajuDel(id);
   else if (a === "integrity") integritySheet();
+  else if (a === "zbbrev") zbbModal(id || null);
+  else if (a === "alDel") alDel(id);
   else if (a === "accsel") {
     S.as = id;
     accSheet();
@@ -4362,8 +4535,16 @@ document.addEventListener("input", (e) => {
   }
 });
 document.addEventListener("change", (e) => {
-  const k = { f_dev: "devise", s_nom: "nom", s_moy: "moyen", s_soon: "soonDays", s_bud: "budget", s_cpt: "compteDef", s_lang: "lang" }[e.target.id];
+  const k = { f_dev: "devise", s_nom: "nom", s_moy: "moyen", s_soon: "soonDays", s_bud: "budget", s_cpt: "compteDef", s_lang: "lang", s_rdime: "regDime", s_repa: "regEpargne", s_rlois: "regLoisirs", s_rfond: "regFonds" }[e.target.id];
   if (k) {
+    if (k.indexOf("reg") === 0) {
+      if (k === "regDime" && !confirm("La d\xEEme est une r\xE8gle inviolable. Modifier son taux ?")) return render();
+      let log = [];
+      try { log = JSON.parse(S.set.regLog || "[]"); } catch (x) { log = []; }
+      log.push({ k, de: S.set[k] === void 0 ? "" : S.set[k], vers: e.target.value, date: today() });
+      S.set.regLog = JSON.stringify(log.slice(-30));
+      sync("saveSettings", { regLog: S.set.regLog });
+    }
     S.set[k] = e.target.value;
     render();
     sync("saveSettings", { [k]: e.target.value });
@@ -4386,6 +4567,7 @@ function setup(msg, u0, t0) {
     try {
       Object.assign(S, await api("getBootstrap"));
     S.tr = S.tr || [];
+    S.al = (S.al || []).map(normAl);
       S.loaded = 1;
       render();
     } catch (e) {
@@ -4410,6 +4592,7 @@ async function load() {
   try {
     Object.assign(S, await api("getBootstrap"));
     S.tr = S.tr || [];
+    S.al = (S.al || []).map(normAl);
     S.loaded = 1;
     render();
   } catch (e) {
@@ -4425,8 +4608,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
 });
 
 // ===== Traduction (Réglages > Langue) =====
-const EN = { "Virement": "Transfer", "Virements": "Transfers", "Nouveau virement": "New transfer", "Modifier le virement": "Edit transfer", "Supprimer le virement": "Delete transfer", "De": "From", "Vers": "To", "Frais": "Fees", "⇄ Virement": "⇄ Transfer", "⚖ Réconcilier": "⚖ Reconcile", "Réconcilier le solde": "Reconcile balance", "Ajuster": "Adjust", "Aucun écart": "No difference", "Solde réel": "Actual balance", "Ajustement de solde": "Balance adjustment", "Réconciliation": "Reconciliation", "Annuler l’ajustement": "Cancel adjustment", "Cohérence des données": "Data consistency", "Vérifier la cohérence": "Check consistency", "Lancer": "Run", "Données": "Data", "Frais de virement": "Transfer fees", "Virement enregistré": "Transfer saved", "Solde ajusté": "Balance adjusted", "Virement supprimé": "Transfer deleted", "Ajustement annulé": "Adjustment cancelled", "Voici ce qui mérite ton attention.": "Here is what deserves your attention.", "Aucune anomalie bloquante.": "No blocking issue.", "✅ Aucune anomalie détectée": "✅ No issue detected", "Crée au moins deux comptes pour faire un virement": "Create at least two accounts to make a transfer", "Choisis deux comptes différents": "Choose two different accounts", "Choisis les deux comptes": "Choose both accounts", "Montant requis": "Amount required", "Date requise": "Date required",  "Tu dois": "You owe", "On te doit": "You are owed", "Sold\xE9": "Settled", "Semaine": "Week", "Mois": "Month", "Pr\xE9c\xE9dent": "Previous", "Suivant": "Next", "COMPTES": "ACCOUNTS", "Activit\xE9s li\xE9es au compte": "Account activity", "Total d\xE9pens\xE9 cette semaine": "Total spent this week", "Total d\xE9pens\xE9 ce mois": "Total spent this month", "Affecter les anciennes op\xE9rations": "Assign older transactions", "\xC0 r\xE9clamer": "To claim", "Rien sur cette p\xE9riode.": "Nothing for this period.", "de d\xE9penses effectu\xE9es cette semaine.": "spent this week.", "de revenus re\xE7us cette semaine.": "of income received this week.", "mis de c\xF4t\xE9 cette semaine.": "saved this week.", "Position nette": "Net position", "Courses termin\xE9es": "Completed shopping", "\xC0 payer": "To pay", "\xC0 recevoir": "To receive", "Nouvelle dette": "New debt", "Nouvelle cr\xE9ance": "New receivable", "Renseigne l\u2019essentiel, puis suis-la par remboursements.": "Fill in the essentials, then track it with repayments.", "Quelqu\u2019un te doit de l\u2019argent : suis ses paiements.": "Someone owes you money: track their payments.", "Mensualit\xE9s": "Monthly instalments", "Mensualit\xE9": "Monthly payment", "Paiement libre, sans \xE9ch\xE9ance fixe.": "Free payment, no fixed due date.", "Cr\xE9er": "Create", "Ex. Pr\xEAt Jenny": "e.g. Jenny loan", "Modifier la dette": "Edit debt", "Modifier la cr\xE9ance": "Edit receivable", "1 \xE0 31": "1 to 31", "Prochaine \xE9ch\xE9ance": "Next due date", "Fin estim\xE9e": "Estimated end", "Moyen de paiement": "Payment method", "Pay\xE9 depuis le compte": "Paid from account", "Re\xE7u sur le compte": "Received into account", "Vers\xE9 sur le compte": "Paid into account", "Derniers paiements": "Latest payments", "D\xE9j\xE0 r\xE9gl\xE9 avant l\u2019app": "Already paid before the app", "En cours": "In progress", "Enregistr\xE9": "Saved", "Indique la mensualit\xE9 pour estimer la fin.": "Enter the monthly payment to estimate the end.", "Jour du mois": "Day of the month", "Date limite": "Deadline", "Continuer": "Continue", "Le montant d\xE9j\xE0 r\xE9gl\xE9 doit \xEAtre inf\xE9rieur au total": "The amount already paid must be lower than the total", "Mensualit\xE9 et jour (1 \xE0 31) requis": "Monthly payment and day (1 to 31) required", "Nom et montant requis": "Name and amount required", "Reste apr\xE8s": "Remaining after", "Reste avant": "Remaining before", "R\xE9tabli": "Restored", "R\xE9tablir": "Restore", "R\xE9tablir ? Le dernier paiement sera annul\xE9 et l\u2019\xE9l\xE9ment redeviendra en cours.": "Restore? The last payment will be cancelled and the item will be in progress again.", "Sold\xE9e \u{1F389}": "Settled \u{1F389}", "Statut": "Status", "Supprim\xE9": "Deleted", "V\xE9rifie les d\xE9tails avant d\u2019enregistrer.": "Check the details before saving.", "Notes": "Notes", "Priorit\xE9": "Priority", "Masquer les montants": "Hide amounts", "Afficher les montants": "Show amounts", "D\xE9cocher": "Uncheck", "Cocher": "Check", "Total rembours\xE9": "Total repaid", "Dettes sold\xE9es": "Settled debts", "Total re\xE7u": "Total received", "Cr\xE9ances en retard": "Overdue receivables", "Cr\xE9ances sold\xE9es": "Settled receivables", "\u{1F4D2} Op\xE9rations": "\u{1F4D2} Transactions", "\u{1F4B8} Rembours\xE9 ce mois": "\u{1F4B8} Repaid this month", "Saisir une nouvelle source": "Enter a new source", "Saisir une nouvelle destination": "Enter a new destination", "sera ajout\xE9 \xE0 tes d\xE9penses": "will be added to your expenses", "Dans les d\xE9penses": "In expenses", "Voir tout": "See all", "Annuler": "Cancel", "en retard": "overdue", "Achat annul\xE9": "Purchase undone", "Achet\xE9 \xB7 ajout\xE9 aux d\xE9penses": "Bought \xB7 added to expenses", "Achet\xE9 \u2713": "Bought \u2713", "Affecter": "Assign", "Affecter \xE0 un compte": "Assign to an account", "Afficher tout le mois": "Show whole month", "Afficher cette semaine": "Show this week", "Ajouter": "Add", "+ Ajouter": "+ Add", "+ Ajouter un compte": "+ Add an account", "+ Ajouter une course": "+ Add a shopping item", "Apparence": "Appearance", "Appuie sur + pour ajouter une op\xE9ration.": "Tap + to add a transaction.", "Appuie sur + pour en ajouter une.": "Tap + to add one.", "Article": "Item", "Astuce : cr\xE9e un compte dans Budget pour suivre ton solde.": "Tip: create an account in Budget to track your balance.", "Aucun revenu not\xE9 ce mois-ci": "No income recorded this month", "Aucune dette en cours. Continue comme \xE7a !": "No debts right now. Keep it up!", "Aucune d\xE9pense not\xE9e ce mois-ci": "No expenses recorded this month", "Aucune op\xE9ration pour l\u2019instant.": "No transactions yet.", "Aujourd\u2019hui": "Today", "Hier": "Yesterday", "Autre": "Other", "Basse": "Low", "Bilan & d\xE9cisions": "Summary & decisions", "Budget mensuel": "Monthly budget", "CETTE SEMAINE": "THIS WEEK", "Ce que je dois": "What I owe", "Ce que je dois ou ce qu\u2019on me doit": "What I owe or am owed", "Ce qu\u2019on me doit": "What I am owed", "Ce qu\u2019on te doit couvre exactement tes dettes.": "What you are owed exactly covers your debts.", "Changer la connexion au Google Sheet ?": "Change the Google Sheet connection?", "Chaque d\xE9pense, revenu ou \xE9pargne est rattach\xE9 \xE0 un compte.": "Every expense, income or saving is linked to an account.", "Chaque mois": "Every month", "Chaque semaine": "Every week", "Ch\xE8que": "Cheque", "Cocher sans enregistrer de d\xE9pense": "Check without recording an expense", "Compte": "Account", "Compte par d\xE9faut": "Default account", "Compte supprim\xE9": "Account deleted", "Compte \xE9pargne": "Savings account", "Comptes": "Accounts", "Connecter": "Connect", "Connexion": "Connection", "Connexion \xE0 ton Google Sheet": "Connect to your Google Sheet", "Connexion\u2026 (jusqu\u2019\xE0 30 s)": "Connecting\u2026 (up to 30 s)", "Conseil suivant": "Next tip", "Conseiller": "Advisor", "Cr\xE9ance": "Receivable", "Cr\xE9ances": "Receivables", "Cr\xE9ancier": "Creditor", "Date limite d\xE9pass\xE9e": "Deadline passed", "Destination de l\u2019\xE9pargne": "Savings destination", "Dette ou cr\xE9ance": "Debt or receivable", "Dettes \xB7 Cr\xE9ances": "Debts \xB7 Receivables", "Devise": "Currency", "D\xE9biteur": "Debtor", "D\xE9j\xE0 rembours\xE9": "Already repaid", "D\xE9j\xE0 re\xE7u": "Already received", "D\xE9lai d\xE9pass\xE9": "Time exceeded", "D\xE9pense": "Expense", "D\xE9pense, revenu ou \xE9pargne": "Expense, income or saving", "D\xE9penses": "Expenses", "En retard": "Overdue", "Enregistrer": "Save", "Esp\xE8ces": "Cash", "Esp\xE8ces, banque, mobile money\u2026": "Cash, bank, mobile money\u2026", "Ex. 5 kg": "e.g. 5 kg", "Ex. Compte courant": "e.g. Checking account", "Ex. Riz": "e.g. Rice", "Fr\xE9quence": "Frequency", "Habitudes": "Habits", "Hors ligne : donn\xE9es en cache": "Offline: cached data", "Il revient automatiquement dans ta liste selon la fr\xE9quence choisie.": "It returns to your list automatically, based on the chosen frequency.", "Indique le montant": "Enter the amount", "Je dois": "I owe", "Jeton": "Token", "Langue": "Language", "Libell\xE9": "Label", "Mobile money": "Mobile money", "Modifier": "Edit", "Modifier la d\xE9pense": "Edit expense", "Modifier le compte": "Edit account", "Modifier le revenu": "Edit income", "Modifier l\u2019article": "Edit item", "Modifier l\u2019\xE9pargne": "Edit saving", "Mois pr\xE9c\xE9dent": "Previous month", "Mois suivant": "Next month", "Montant d\xFB": "Amount owed", "Montant et date requis": "Amount and date required", "Montant initial": "Initial amount", "Montant pr\xEAt\xE9": "Amount lent", "Moyen": "Method", "Moyen de paiement par d\xE9faut": "Default payment method", "Nom": "Name", "Nom requis": "Name required", "Nouveau compte": "New account", "Nouveau revenu": "New income", "Nouvel article": "New item", "Nouvelle d\xE9pense": "New expense", "Nouvelle \xE9pargne": "New saving", "On me doit": "I am owed", "On te doit :": "You are owed:", "Optionnel": "Optional", "Op\xE9rations affect\xE9es": "Transactions assigned", "Op\xE9rations enregistr\xE9es": "Recorded transactions", "Paiement libre": "Free payment", "Plus tard": "Later", "Position nette": "Net position", "Priorit\xE9 haute": "High priority", "Prix estim\xE9": "Estimated price", "Prix pay\xE9": "Price paid", "Profil": "Profile", "Pr\xE9nom": "First name", "Quantit\xE9": "Quantity", "Que veux-tu enregistrer ?": "What do you want to record?", "REMBOURSEMENT GLOBAL": "OVERALL REPAYMENT", "Records": "Records", "Retour": "Back", "Rien ce mois-ci.": "Nothing this month.", "Rien \xE0 acheter pour l\u2019instant.": "Nothing to buy for now.", "R\xE9essayer": "Retry", "R\xE9glages": "Settings", "Saisis le jeton": "Enter the token", "Sant\xE9": "Health", "Signaler une \xE9ch\xE9ance": "Flag a due date", "Solde de d\xE9part": "Starting balance", "Solde restant": "Remaining balance", "Sold\xE9e": "Settled", "Source du revenu": "Income source", "Supprimer": "Delete", "Supprimer ce compte ? Ses op\xE9rations resteront dans \xAB Non affect\xE9 \xBB.": "Delete this account? Its transactions will stay under \u201CUnassigned\u201D.", "Supprimer cet article ?": "Delete this item?", "Supprimer cette d\xE9pense ?": "Delete this expense?", "Supprimer d\xE9finitivement de la liste ?": "Delete permanently from the list?", "Supprimer le compte": "Delete account", "Ta liste de courses est vide pour aujourd\u2019hui": "Your shopping list is empty for today", "Termin\xE9": "Done", "Tous les 2 mois": "Every 2 months", "Toutes les 2 semaines": "Every 2 weeks", "Toutes les op\xE9rations \xAB Non affect\xE9 \xBB seront rattach\xE9es au compte choisi.": "All \u201CUnassigned\u201D transactions will be linked to the chosen account.", "Un article de ta liste p\xE9riodique": "An item from your recurring list", "Un mouvement sur l\u2019un de tes comptes": "A movement on one of your accounts", "Une seule fois": "Once", "Valider": "Confirm", "Voir plus": "See more", "\xC0 acheter": "To buy", "\xC0 jour": "Up to date", "\xC0 payer en priorit\xE9": "Pay first", "\xC0 propos": "About", "\xC0 r\xE9clamer en priorit\xE9": "Claim first", "\xC0 surveiller": "To watch", "\xC0 venir": "Upcoming", "\xC9CH\xC9ANCES DU MOIS": "DUE THIS MONTH", "\xC9chec de l\u2019enregistrement : ": "Save failed: ", "\xC9pargne": "Savings", "Revenus": "Income", "Revenu": "Income", "Tout": "All", "Dettes": "Debts", "Dette": "Debt", "Courses": "Shopping", "Liste": "List", "Bilan": "Summary", "Clair": "Light", "Sombre": "Dark", "Salaire": "Salary", "Cadeau": "Gift", "Remboursement": "Repayment", "Investissement": "Investment", "Alimentation": "Food", "Logement": "Housing", "Loisirs": "Leisure", "Factures": "Bills", "Virement": "Transfer", "Carte": "Card", "Encaisser": "Collect", "Rembourser": "Repay", "encaissement": "collection", "remboursement": "repayment", "re\xE7u": "received", "rembours\xE9": "repaid", "Note": "Note", "Marquer": "Mark", "Nom du compte": "Account name", "Type": "Type", "Couleur": "Color", "Solde": "Balance", "Solde fin de mois": "End-of-month balance", "Non affect\xE9": "Unassigned", "Banque": "Bank", "\xC9pargne": "Savings", "Mobile Money": "Mobile money", "Compte courant": "Checking account", "Priorit\xE9": "Priority", "Normale": "Normal", "Haute": "High", "Contact": "Contact", "Notes": "Notes", "\xC9ch\xE9ance": "Due date", "Mensualit\xE9": "Monthly payment", "Jour du mois": "Day of month", "Montant": "Amount", "Paiement": "Payment", "Encaissement": "Collection", "Confirmer": "Confirm", "Fermer": "Close", "Aucune": "None", "Aucun": "None", "Fait": "Done", "Jours": "Days", "jours": "days", "Mois": "Months", "Progression": "Progress", "Op\xE9rations": "Transactions", "Rembours\xE9 ce mois": "Repaid this month", "Re\xE7u ce mois": "Received this month" };
-const ENP = [[/^Cette semaine : (.+)$/, (m, d) => "This week: " + d], [/^Semaine : (.+)$/, (m, d) => "Week: " + d], [/^Fin estimée : (.+) \((\d+) mois\)$/, (m, d, n) => `Estimated end: ${d} (${n} months)`], [/^reste (.+)$/, (m, v) => `${v} left`], [/^(.+) le (\d+) du mois$/, (m, v, d) => `${v} on day ${d} of the month`], [/^Modifier (la|le) (.+)$/, (m, a, w) => "Edit " + trC(w)], [/^Nouvelle (.+)$/, (m, w) => "New " + trC(w)], [/^(\d+)% remboursé$/, (m, n) => `${n}% repaid`], [/^En retard de (\d+) j$/, (m, n) => `Overdue by ${n} d`], [/^([\d\s\u00a0\u202f]+) dû$/, (m, v) => `${v} owed`], [/^sur ([\d\s\u00a0\u202f]+)$/, (m, v) => `of ${v}`], [/^Reçu : (.+)$/, (m, v) => `Received: ${v}`], [/^Remboursé : (.+)$/, (m, v) => `Repaid: ${v}`], [/^Même en récupérant tout, il te manquera (.+) pour solder tes dettes\.$/, (m, v) => `Even if you recover everything, you will still be short ${v} to clear your debts.`], [/^Tes créances couvrent (\d+)% de tes dettes$/, (m, n) => `Your receivables cover ${n}% of your debts`], [/^(\p{Extended_Pictographic}\uFE0F?) Si tu récupères (.+) \((.+)\), tu couvres (\d+)% de tes dettes en retard\.$/u, (m, e, w, v, n) => `${e} If you recover ${w} (${v}), you cover ${n}% of your overdue debts.`], [/^(\p{Extended_Pictographic}\uFE0F?) (.+)$/u, (m, e, r) => e + " " + trC(r)], [/^(.*?) ·$/, (m, r) => trC(r) + " \xB7"], [/^(\d+) articles? à acheter\. Un article coché est ajouté à tes dépenses\.$/, (m, n) => `${n} item${n > 1 ? "s" : ""} to buy. A checked item is added to your expenses.`], [/^en retard de (\d+) j$/, (m, n) => `${n} d overdue`], [/^Prochain achat (.+)$/, (m, d) => `Next purchase ${d}`], [/^(.+) \(dans (\d+) j\)$/, (m, d, n) => `${d} (in ${n} d)`], [/^Articles? cochés?$/, (m) => /s$/.test(m) ? "Checked items" : "Checked item"], [/^Budget dépassé de (.+?)\.?$/, (m, v) => `Budget exceeded by ${v}.`], [/^Reste (.+) sur ton budget de (.+)$/, (m, a, b) => `${a} left of your ${b} budget`], [/^Je dois \((\d+)\)$/, (m, n) => `I owe (${n})`], [/^On me doit \((\d+)\)$/, (m, n) => `I am owed (${n})`], [/^Soldées \((\d+)\)$/, (m, n) => `Settled (${n})`], [/^Dans les dépenses$/, () => "In expenses"], [/^de dépenses déjà effectuées sur$/, () => "spent so far out of"], [/^de ton budget du mois\.$/, () => "of your monthly budget."], [/^de dépenses ce mois-ci\.$/, () => "spent this month."], [/^de revenus reçus ce mois-ci\.$/, () => "of income received this month."], [/^mis de côté ce mois-ci\.$/, () => "saved this month."], [/^de flux net ce mois-ci \(revenus − dépenses − épargne\)\.$/, () => "net flow this month (income \u2212 expenses \u2212 savings)."], [/^(Avant le|Depuis le|Échéance|Jusqu’au) (.+)$/, (m, p, d) => ({ "Avant le": "Before", "Depuis le": "Since", "\xC9ch\xE9ance": "Due", "Jusqu\u2019au": "Until" })[p] + " " + d], [/^(À payer|À recevoir|À jour) ·? ?(.*)$/, (m, p, r) => ({ "\xC0 payer": "To pay", "\xC0 recevoir": "To receive", "\xC0 jour": "Up to date" })[p] + (r ? " \xB7 " + r : "")], [/^Échec : (.+)$/, (m, e) => "Failed: " + e]];
+const EN = { "Compare le solde de l’app avec le solde réel constaté (appli bancaire, mobile money, caisse).": "Compare the app balance with the actual balance (banking app, mobile money, cash).", "Saisis le solde réel pour voir l’écart.": "Enter the actual balance to see the difference.", "solde de l’app": "app balance", "Aucun écart.": "No difference.", "Règles financières": "Financial rules", "Dîme (%)": "Tithe (%)", "Épargne obligatoire (%)": "Mandatory savings (%)", "Loisirs et imprévus (%)": "Leisure and contingencies (%)", "Fonds d’urgence (cible)": "Emergency fund (target)", "Dîme": "Tithe", "Fonds d’urgence": "Emergency fund", "La dîme est une règle inviolable. Modifier son taux ?": "The tithe is a non-negotiable rule. Change its rate?", "Virement": "Transfer", "Virements": "Transfers", "Nouveau virement": "New transfer", "Modifier le virement": "Edit transfer", "Supprimer le virement": "Delete transfer", "De": "From", "Vers": "To", "Frais": "Fees", "⇄ Virement": "⇄ Transfer", "⚖ Réconcilier": "⚖ Reconcile", "Réconcilier le solde": "Reconcile balance", "Ajuster": "Adjust", "Aucun écart": "No difference", "Solde réel": "Actual balance", "Ajustement de solde": "Balance adjustment", "Réconciliation": "Reconciliation", "Annuler l’ajustement": "Cancel adjustment", "Cohérence des données": "Data consistency", "Vérifier la cohérence": "Check consistency", "Lancer": "Run", "Données": "Data", "Frais de virement": "Transfer fees", "Virement enregistré": "Transfer saved", "Solde ajusté": "Balance adjusted", "Virement supprimé": "Transfer deleted", "Ajustement annulé": "Adjustment cancelled", "Voici ce qui mérite ton attention.": "Here is what deserves your attention.", "Aucune anomalie bloquante.": "No blocking issue.", "✅ Aucune anomalie détectée": "✅ No issue detected", "Crée au moins deux comptes pour faire un virement": "Create at least two accounts to make a transfer", "Choisis deux comptes différents": "Choose two different accounts", "Choisis les deux comptes": "Choose both accounts", "Montant requis": "Amount required", "Date requise": "Date required",  "Tu dois": "You owe", "On te doit": "You are owed", "Sold\xE9": "Settled", "Semaine": "Week", "Mois": "Month", "Pr\xE9c\xE9dent": "Previous", "Suivant": "Next", "COMPTES": "ACCOUNTS", "Activit\xE9s li\xE9es au compte": "Account activity", "Total d\xE9pens\xE9 cette semaine": "Total spent this week", "Total d\xE9pens\xE9 ce mois": "Total spent this month", "Affecter les anciennes op\xE9rations": "Assign older transactions", "\xC0 r\xE9clamer": "To claim", "Rien sur cette p\xE9riode.": "Nothing for this period.", "de d\xE9penses effectu\xE9es cette semaine.": "spent this week.", "de revenus re\xE7us cette semaine.": "of income received this week.", "mis de c\xF4t\xE9 cette semaine.": "saved this week.", "Position nette": "Net position", "Courses termin\xE9es": "Completed shopping", "\xC0 payer": "To pay", "\xC0 recevoir": "To receive", "Nouvelle dette": "New debt", "Nouvelle cr\xE9ance": "New receivable", "Renseigne l\u2019essentiel, puis suis-la par remboursements.": "Fill in the essentials, then track it with repayments.", "Quelqu\u2019un te doit de l\u2019argent : suis ses paiements.": "Someone owes you money: track their payments.", "Mensualit\xE9s": "Monthly instalments", "Mensualit\xE9": "Monthly payment", "Paiement libre, sans \xE9ch\xE9ance fixe.": "Free payment, no fixed due date.", "Cr\xE9er": "Create", "Ex. Pr\xEAt Jenny": "e.g. Jenny loan", "Modifier la dette": "Edit debt", "Modifier la cr\xE9ance": "Edit receivable", "1 \xE0 31": "1 to 31", "Prochaine \xE9ch\xE9ance": "Next due date", "Fin estim\xE9e": "Estimated end", "Moyen de paiement": "Payment method", "Pay\xE9 depuis le compte": "Paid from account", "Re\xE7u sur le compte": "Received into account", "Vers\xE9 sur le compte": "Paid into account", "Derniers paiements": "Latest payments", "D\xE9j\xE0 r\xE9gl\xE9 avant l\u2019app": "Already paid before the app", "En cours": "In progress", "Enregistr\xE9": "Saved", "Indique la mensualit\xE9 pour estimer la fin.": "Enter the monthly payment to estimate the end.", "Jour du mois": "Day of the month", "Date limite": "Deadline", "Continuer": "Continue", "Le montant d\xE9j\xE0 r\xE9gl\xE9 doit \xEAtre inf\xE9rieur au total": "The amount already paid must be lower than the total", "Mensualit\xE9 et jour (1 \xE0 31) requis": "Monthly payment and day (1 to 31) required", "Nom et montant requis": "Name and amount required", "Reste apr\xE8s": "Remaining after", "Reste avant": "Remaining before", "R\xE9tabli": "Restored", "R\xE9tablir": "Restore", "R\xE9tablir ? Le dernier paiement sera annul\xE9 et l\u2019\xE9l\xE9ment redeviendra en cours.": "Restore? The last payment will be cancelled and the item will be in progress again.", "Sold\xE9e \u{1F389}": "Settled \u{1F389}", "Statut": "Status", "Supprim\xE9": "Deleted", "V\xE9rifie les d\xE9tails avant d\u2019enregistrer.": "Check the details before saving.", "Notes": "Notes", "Priorit\xE9": "Priority", "Masquer les montants": "Hide amounts", "Afficher les montants": "Show amounts", "D\xE9cocher": "Uncheck", "Cocher": "Check", "Total rembours\xE9": "Total repaid", "Dettes sold\xE9es": "Settled debts", "Total re\xE7u": "Total received", "Cr\xE9ances en retard": "Overdue receivables", "Cr\xE9ances sold\xE9es": "Settled receivables", "\u{1F4D2} Op\xE9rations": "\u{1F4D2} Transactions", "\u{1F4B8} Rembours\xE9 ce mois": "\u{1F4B8} Repaid this month", "Saisir une nouvelle source": "Enter a new source", "Saisir une nouvelle destination": "Enter a new destination", "sera ajout\xE9 \xE0 tes d\xE9penses": "will be added to your expenses", "Dans les d\xE9penses": "In expenses", "Voir tout": "See all", "Annuler": "Cancel", "en retard": "overdue", "Achat annul\xE9": "Purchase undone", "Achet\xE9 \xB7 ajout\xE9 aux d\xE9penses": "Bought \xB7 added to expenses", "Achet\xE9 \u2713": "Bought \u2713", "Affecter": "Assign", "Affecter \xE0 un compte": "Assign to an account", "Afficher tout le mois": "Show whole month", "Afficher cette semaine": "Show this week", "Ajouter": "Add", "+ Ajouter": "+ Add", "+ Ajouter un compte": "+ Add an account", "+ Ajouter une course": "+ Add a shopping item", "Apparence": "Appearance", "Appuie sur + pour ajouter une op\xE9ration.": "Tap + to add a transaction.", "Appuie sur + pour en ajouter une.": "Tap + to add one.", "Article": "Item", "Astuce : cr\xE9e un compte dans Budget pour suivre ton solde.": "Tip: create an account in Budget to track your balance.", "Aucun revenu not\xE9 ce mois-ci": "No income recorded this month", "Aucune dette en cours. Continue comme \xE7a !": "No debts right now. Keep it up!", "Aucune d\xE9pense not\xE9e ce mois-ci": "No expenses recorded this month", "Aucune op\xE9ration pour l\u2019instant.": "No transactions yet.", "Aujourd\u2019hui": "Today", "Hier": "Yesterday", "Autre": "Other", "Basse": "Low", "Bilan & d\xE9cisions": "Summary & decisions", "Budget mensuel": "Monthly budget", "CETTE SEMAINE": "THIS WEEK", "Ce que je dois": "What I owe", "Ce que je dois ou ce qu\u2019on me doit": "What I owe or am owed", "Ce qu\u2019on me doit": "What I am owed", "Ce qu\u2019on te doit couvre exactement tes dettes.": "What you are owed exactly covers your debts.", "Changer la connexion au Google Sheet ?": "Change the Google Sheet connection?", "Chaque d\xE9pense, revenu ou \xE9pargne est rattach\xE9 \xE0 un compte.": "Every expense, income or saving is linked to an account.", "Chaque mois": "Every month", "Chaque semaine": "Every week", "Ch\xE8que": "Cheque", "Cocher sans enregistrer de d\xE9pense": "Check without recording an expense", "Compte": "Account", "Compte par d\xE9faut": "Default account", "Compte supprim\xE9": "Account deleted", "Compte \xE9pargne": "Savings account", "Comptes": "Accounts", "Connecter": "Connect", "Connexion": "Connection", "Connexion \xE0 ton Google Sheet": "Connect to your Google Sheet", "Connexion\u2026 (jusqu\u2019\xE0 30 s)": "Connecting\u2026 (up to 30 s)", "Conseil suivant": "Next tip", "Conseiller": "Advisor", "Cr\xE9ance": "Receivable", "Cr\xE9ances": "Receivables", "Cr\xE9ancier": "Creditor", "Date limite d\xE9pass\xE9e": "Deadline passed", "Destination de l\u2019\xE9pargne": "Savings destination", "Dette ou cr\xE9ance": "Debt or receivable", "Dettes \xB7 Cr\xE9ances": "Debts \xB7 Receivables", "Devise": "Currency", "D\xE9biteur": "Debtor", "D\xE9j\xE0 rembours\xE9": "Already repaid", "D\xE9j\xE0 re\xE7u": "Already received", "D\xE9lai d\xE9pass\xE9": "Time exceeded", "D\xE9pense": "Expense", "D\xE9pense, revenu ou \xE9pargne": "Expense, income or saving", "D\xE9penses": "Expenses", "En retard": "Overdue", "Enregistrer": "Save", "Esp\xE8ces": "Cash", "Esp\xE8ces, banque, mobile money\u2026": "Cash, bank, mobile money\u2026", "Ex. 5 kg": "e.g. 5 kg", "Ex. Compte courant": "e.g. Checking account", "Ex. Riz": "e.g. Rice", "Fr\xE9quence": "Frequency", "Habitudes": "Habits", "Hors ligne : donn\xE9es en cache": "Offline: cached data", "Il revient automatiquement dans ta liste selon la fr\xE9quence choisie.": "It returns to your list automatically, based on the chosen frequency.", "Indique le montant": "Enter the amount", "Je dois": "I owe", "Jeton": "Token", "Langue": "Language", "Libell\xE9": "Label", "Mobile money": "Mobile money", "Modifier": "Edit", "Modifier la d\xE9pense": "Edit expense", "Modifier le compte": "Edit account", "Modifier le revenu": "Edit income", "Modifier l\u2019article": "Edit item", "Modifier l\u2019\xE9pargne": "Edit saving", "Mois pr\xE9c\xE9dent": "Previous month", "Mois suivant": "Next month", "Montant d\xFB": "Amount owed", "Montant et date requis": "Amount and date required", "Montant initial": "Initial amount", "Montant pr\xEAt\xE9": "Amount lent", "Moyen": "Method", "Moyen de paiement par d\xE9faut": "Default payment method", "Nom": "Name", "Nom requis": "Name required", "Nouveau compte": "New account", "Nouveau revenu": "New income", "Nouvel article": "New item", "Nouvelle d\xE9pense": "New expense", "Nouvelle \xE9pargne": "New saving", "On me doit": "I am owed", "On te doit :": "You are owed:", "Optionnel": "Optional", "Op\xE9rations affect\xE9es": "Transactions assigned", "Op\xE9rations enregistr\xE9es": "Recorded transactions", "Paiement libre": "Free payment", "Plus tard": "Later", "Position nette": "Net position", "Priorit\xE9 haute": "High priority", "Prix estim\xE9": "Estimated price", "Prix pay\xE9": "Price paid", "Profil": "Profile", "Pr\xE9nom": "First name", "Quantit\xE9": "Quantity", "Que veux-tu enregistrer ?": "What do you want to record?", "REMBOURSEMENT GLOBAL": "OVERALL REPAYMENT", "Records": "Records", "Retour": "Back", "Rien ce mois-ci.": "Nothing this month.", "Rien \xE0 acheter pour l\u2019instant.": "Nothing to buy for now.", "R\xE9essayer": "Retry", "R\xE9glages": "Settings", "Saisis le jeton": "Enter the token", "Sant\xE9": "Health", "Signaler une \xE9ch\xE9ance": "Flag a due date", "Solde de d\xE9part": "Starting balance", "Solde restant": "Remaining balance", "Sold\xE9e": "Settled", "Source du revenu": "Income source", "Supprimer": "Delete", "Supprimer ce compte ? Ses op\xE9rations resteront dans \xAB Non affect\xE9 \xBB.": "Delete this account? Its transactions will stay under \u201CUnassigned\u201D.", "Supprimer cet article ?": "Delete this item?", "Supprimer cette d\xE9pense ?": "Delete this expense?", "Supprimer d\xE9finitivement de la liste ?": "Delete permanently from the list?", "Supprimer le compte": "Delete account", "Ta liste de courses est vide pour aujourd\u2019hui": "Your shopping list is empty for today", "Termin\xE9": "Done", "Tous les 2 mois": "Every 2 months", "Toutes les 2 semaines": "Every 2 weeks", "Toutes les op\xE9rations \xAB Non affect\xE9 \xBB seront rattach\xE9es au compte choisi.": "All \u201CUnassigned\u201D transactions will be linked to the chosen account.", "Un article de ta liste p\xE9riodique": "An item from your recurring list", "Un mouvement sur l\u2019un de tes comptes": "A movement on one of your accounts", "Une seule fois": "Once", "Valider": "Confirm", "Voir plus": "See more", "\xC0 acheter": "To buy", "\xC0 jour": "Up to date", "\xC0 payer en priorit\xE9": "Pay first", "\xC0 propos": "About", "\xC0 r\xE9clamer en priorit\xE9": "Claim first", "\xC0 surveiller": "To watch", "\xC0 venir": "Upcoming", "\xC9CH\xC9ANCES DU MOIS": "DUE THIS MONTH", "\xC9chec de l\u2019enregistrement : ": "Save failed: ", "\xC9pargne": "Savings", "Revenus": "Income", "Revenu": "Income", "Tout": "All", "Dettes": "Debts", "Dette": "Debt", "Courses": "Shopping", "Liste": "List", "Bilan": "Summary", "Clair": "Light", "Sombre": "Dark", "Salaire": "Salary", "Cadeau": "Gift", "Remboursement": "Repayment", "Investissement": "Investment", "Alimentation": "Food", "Logement": "Housing", "Loisirs": "Leisure", "Factures": "Bills", "Virement": "Transfer", "Carte": "Card", "Encaisser": "Collect", "Rembourser": "Repay", "encaissement": "collection", "remboursement": "repayment", "re\xE7u": "received", "rembours\xE9": "repaid", "Note": "Note", "Marquer": "Mark", "Nom du compte": "Account name", "Type": "Type", "Couleur": "Color", "Solde": "Balance", "Solde fin de mois": "End-of-month balance", "Non affect\xE9": "Unassigned", "Banque": "Bank", "\xC9pargne": "Savings", "Mobile Money": "Mobile money", "Compte courant": "Checking account", "Priorit\xE9": "Priority", "Normale": "Normal", "Haute": "High", "Contact": "Contact", "Notes": "Notes", "\xC9ch\xE9ance": "Due date", "Mensualit\xE9": "Monthly payment", "Jour du mois": "Day of month", "Montant": "Amount", "Paiement": "Payment", "Encaissement": "Collection", "Confirmer": "Confirm", "Fermer": "Close", "Aucune": "None", "Aucun": "None", "Fait": "Done", "Jours": "Days", "jours": "days", "Mois": "Months", "Progression": "Progress", "Op\xE9rations": "Transactions", "Rembours\xE9 ce mois": "Repaid this month", "Re\xE7u ce mois": "Received this month" };
+const ENP = [[/^\xC9cart : (.+) \u2014 un ajustement sera enregistr\xE9\.$/, (m, v) => `Difference: ${v} \u2014 an adjustment will be recorded.`], [/^Cette semaine : (.+)$/, (m, d) => "This week: " + d], [/^Semaine : (.+)$/, (m, d) => "Week: " + d], [/^Fin estimée : (.+) \((\d+) mois\)$/, (m, d, n) => `Estimated end: ${d} (${n} months)`], [/^reste (.+)$/, (m, v) => `${v} left`], [/^(.+) le (\d+) du mois$/, (m, v, d) => `${v} on day ${d} of the month`], [/^Modifier (la|le) (.+)$/, (m, a, w) => "Edit " + trC(w)], [/^Nouvelle (.+)$/, (m, w) => "New " + trC(w)], [/^(\d+)% remboursé$/, (m, n) => `${n}% repaid`], [/^En retard de (\d+) j$/, (m, n) => `Overdue by ${n} d`], [/^([\d\s\u00a0\u202f]+) dû$/, (m, v) => `${v} owed`], [/^sur ([\d\s\u00a0\u202f]+)$/, (m, v) => `of ${v}`], [/^Reçu : (.+)$/, (m, v) => `Received: ${v}`], [/^Remboursé : (.+)$/, (m, v) => `Repaid: ${v}`], [/^Même en récupérant tout, il te manquera (.+) pour solder tes dettes\.$/, (m, v) => `Even if you recover everything, you will still be short ${v} to clear your debts.`], [/^Tes créances couvrent (\d+)% de tes dettes$/, (m, n) => `Your receivables cover ${n}% of your debts`], [/^(\p{Extended_Pictographic}\uFE0F?) Si tu récupères (.+) \((.+)\), tu couvres (\d+)% de tes dettes en retard\.$/u, (m, e, w, v, n) => `${e} If you recover ${w} (${v}), you cover ${n}% of your overdue debts.`], [/^(\p{Extended_Pictographic}\uFE0F?) (.+)$/u, (m, e, r) => e + " " + trC(r)], [/^(.*?) ·$/, (m, r) => trC(r) + " \xB7"], [/^(\d+) articles? à acheter\. Un article coché est ajouté à tes dépenses\.$/, (m, n) => `${n} item${n > 1 ? "s" : ""} to buy. A checked item is added to your expenses.`], [/^en retard de (\d+) j$/, (m, n) => `${n} d overdue`], [/^Prochain achat (.+)$/, (m, d) => `Next purchase ${d}`], [/^(.+) \(dans (\d+) j\)$/, (m, d, n) => `${d} (in ${n} d)`], [/^Articles? cochés?$/, (m) => /s$/.test(m) ? "Checked items" : "Checked item"], [/^Budget dépassé de (.+?)\.?$/, (m, v) => `Budget exceeded by ${v}.`], [/^Reste (.+) sur ton budget de (.+)$/, (m, a, b) => `${a} left of your ${b} budget`], [/^Je dois \((\d+)\)$/, (m, n) => `I owe (${n})`], [/^On me doit \((\d+)\)$/, (m, n) => `I am owed (${n})`], [/^Soldées \((\d+)\)$/, (m, n) => `Settled (${n})`], [/^Dans les dépenses$/, () => "In expenses"], [/^de dépenses déjà effectuées sur$/, () => "spent so far out of"], [/^de ton budget du mois\.$/, () => "of your monthly budget."], [/^de dépenses ce mois-ci\.$/, () => "spent this month."], [/^de revenus reçus ce mois-ci\.$/, () => "of income received this month."], [/^mis de côté ce mois-ci\.$/, () => "saved this month."], [/^de flux net ce mois-ci \(revenus − dépenses − épargne\)\.$/, () => "net flow this month (income \u2212 expenses \u2212 savings)."], [/^(Avant le|Depuis le|Échéance|Jusqu’au) (.+)$/, (m, p, d) => ({ "Avant le": "Before", "Depuis le": "Since", "\xC9ch\xE9ance": "Due", "Jusqu\u2019au": "Until" })[p] + " " + d], [/^(À payer|À recevoir|À jour) ·? ?(.*)$/, (m, p, r) => ({ "\xC0 payer": "To pay", "\xC0 recevoir": "To receive", "\xC0 jour": "Up to date" })[p] + (r ? " \xB7 " + r : "")], [/^Échec : (.+)$/, (m, e) => "Failed: " + e]];
 
 function trS(str) {
   if (S.set.lang !== "en" || !str) return str;
