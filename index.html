@@ -2505,6 +2505,11 @@ html[data-theme=dark] .verd.warn {
 [data-sid]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .dragging{position:relative;z-index:6;box-shadow:0 10px 28px rgba(0,0,0,.2);opacity:.97;transition:none!important}
 body.srting{overscroll-behavior:none;cursor:grabbing}
+.sumln{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;margin:10px 0 0;padding:11px 14px;background:var(--hc);color:var(--ink);border-radius:12px;font-size:13px;text-align:left}
+.sumln span{flex:1}
+.qrb{background:#fff;padding:10px;border-radius:12px;width:260px;margin:8px auto}.qrb svg{display:block;width:100%;height:auto}
+.shr #fab{display:none}.shv{padding:28px 20px;max-width:520px;margin:0 auto}.shv small{font-size:12px;color:var(--mu)}.shv h2{font-size:20px;margin:4px 0 14px}
+.st.gst{padding:0 112px}
 </style>
 </head>
 <body><div id="app"></div><div id="fab"></div><div id="ov"></div><div id="sh"></div><div id="toast"></div>
@@ -3149,6 +3154,27 @@ var Engine = (function () {
     return { before: before, after: after, minDelta: after.min.balance - before.min.balance, endDelta: after.end - before.end, newTension: !before.firstNegative && !!after.firstNegative };
   }
 
+
+  /* Résumé du jour (sinon de la semaine) en une phrase actionnable */
+  function daySummary(p) {
+    var pl = function (n, f1, fn, e1, en) { return [n + ' ' + (n > 1 ? fn : f1), n + ' ' + (n > 1 ? en : e1)]; };
+    var join = function (a, w) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' ' + w + ' ' + a[a.length - 1]; };
+    var d = [], scope = 'day', rest = num(p.shopToday) - num(p.shopHigh);
+    if (p.late > 0) d.push(pl(p.late, 'dette en retard', 'dettes en retard', 'overdue debt', 'overdue debts'));
+    if (p.dueToday > 0) d.push(pl(p.dueToday, 'échéance', 'échéances', 'due date', 'due dates'));
+    if (p.shopHigh > 0) d.push(pl(p.shopHigh, 'course prioritaire', 'courses prioritaires', 'priority shopping item', 'priority shopping items'));
+    if (rest > 0) d.push(pl(rest, 'course', 'courses', 'shopping item', 'shopping items'));
+    if (!d.length) {
+      scope = 'week';
+      if (p.dueWeek > 0) d.push(pl(p.dueWeek, 'échéance', 'échéances', 'due date', 'due dates'));
+      if (p.shopWeek > 0) d.push(pl(p.shopWeek, 'course', 'courses', 'shopping item', 'shopping items'));
+    }
+    if (!d.length) return { scope: 'day', go: null, text: ['Rien d’urgent aujourd’hui ni cette semaine.', 'Nothing urgent today or this week.'] };
+    var fr = d.map(function (x) { return x[0]; }), en = d.map(function (x) { return x[1]; });
+    return { scope: scope, go: p.late > 0 || p.dueToday > 0 || (scope === 'week' && p.dueWeek > 0) ? 'debts' : 'shop',
+      text: scope === 'day' ? ['Aujourd’hui tu as ' + join(fr, 'et') + '.', 'Today you have ' + join(en, 'and') + '.'] : ['Cette semaine tu as ' + join(fr, 'et') + '.', 'This week you have ' + join(en, 'and') + '.'] };
+  }
+
   return {
     FEE_PREFIX: FEE_PREFIX, RULES: RULES,
     num: num, sum: sum, isDep: isDep, isAdj: isAdj, isCreance: isCreance, itemOf: itemOf, accOf: accOf, isUnassigned: isUnassigned,
@@ -3161,7 +3187,7 @@ var Engine = (function () {
     addDays: addDays, nextOccurrence: nextOccurrence, occurrences: occurrences, recId: recId, pendingRecurring: pendingRecurring, upcomingRecurring: upcomingRecurring,
     recExpense: recExpense, passesOf: passesOf, forecast: forecast, pendingAllocation: pendingAllocation, liquid: liquid, safeToSpend: safeToSpend,
     fundsCheck: fundsCheck, negatives: negMap, fundGoal: fundGoal, goalSaved: goalSaved, goalProgress: goalProgress, gatekeeper: gatekeeper, GOAL_PREFIX: GOAL_PREFIX,
-    addMonths: addMonths, avgMonthlyOut: avgMonthlyOut, healthGauges: healthGauges, nextActions: nextActions, simulateDebt: simulateDebt, simulateCash: simulateCash
+    addMonths: addMonths, avgMonthlyOut: avgMonthlyOut, healthGauges: healthGauges, nextActions: nextActions, simulateDebt: simulateDebt, simulateCash: simulateCash, daySummary: daySummary
   };
 })();
 </script>
@@ -3631,7 +3657,7 @@ function accueil() {
   const card = (t, v, k, extra, badge, cls) => `<button class="hcard ${cls || ""}" data-a="hgo" data-t="${k}"><div class="hct">${t}</div><div class="hcv"><span class="am2">${dot(v)}</span>${CHEVR}${badge || ""}</div>${extra || ""}</button>`;
   return `<div class="hmx ${S.hide ? "hid" : ""}"><div class="hbar"><button class="hbtn" data-a="hide" aria-label="${S.hide ? "Afficher" : "Masquer"} les montants">${SVG(S.hide ? EYEOFF : EYE)}</button><div class="hbr"><button class="hbtn dark" data-a="zbb" aria-label="Plan d\u2019allocation ZBB">${ZBBICO}${h.un > 0 ? '<i class="dotb"></i>' : ""}</button><button class="hbtn" data-a="gear" aria-label="R\xE9glages">${SVG(IC.gear)}</button></div></div>
   <div class="hsc"><div class="hbub${pop}" id="cb" data-a="sts"><span>${m[CM]}</span></div><button class="hadvb" data-a="cow" aria-label="Conseil suivant">${ADV}</button></div>
-  ${advCard()}
+  ${sumLine()}${advCard()}
   <div class="hpickw"><button class="hpill" data-a="hsel">${HL[hk] || "D\xE9penses"}${SVG(CHEV)}</button></div>
   <div class="hamt${+ha > 0 ? " on" : ""}"><input id="h_amt" type="number" inputmode="decimal" placeholder="0" value="${esc(ha)}" style="width:${Math.max(1.2, String(ha).length + 0.2)}ch;font-size:${hfs(String(ha).length)}px"><em>${esc(S.set.devise)}</em><button class="hplus" data-a="hadd" aria-label="Ajouter">+</button></div>
   <div class="hcards">${card("Dettes", h.rD, "debts", "", h.nl ? `<i class="hbadge" aria-label="${h.nl} en retard">${h.nl}</i>` : "", "dt")}
@@ -4239,6 +4265,173 @@ function simCash() {
   if (inp) inp.oninput = () => { SIM.amount = inp.value; $("#sr").innerHTML = res(); };
 }
 
+/* ===================================================================
+   RÉSUMÉ DU JOUR
+   =================================================================== */
+function sumLine() {
+  const T = today(), W = addDays(T, 7);
+  const dues = S.items.filter((i) => i.type === "DETTE").map(due).filter((u) => u && !u.next && u.amount > 0);
+  const sh = S.shop.map((i) => ({ i, n: sNext(i) })).filter((x) => x.n && x.i.lastBought !== T);
+  const r = Engine.daySummary({
+    late: advCtx().lateDebts.length, dueToday: dues.filter((u) => u.days === 0).length, dueWeek: dues.filter((u) => u.days >= 0 && u.days <= 7).length,
+    shopToday: sh.filter((x) => x.n <= T).length, shopHigh: sh.filter((x) => x.n <= T && tk(x.i) === "HAUTE").length, shopWeek: sh.filter((x) => x.n <= W).length
+  });
+  return `<button class="sumln"${r.go ? ` data-a="sumgo" data-id="${r.go}"` : ""}><span>${esc(LA(r.text))}</span>${r.go ? "›" : ""}</button>`;
+}
+
+/* ===================================================================
+   QR CODE (versions 1 à 14, correction L, octets) : sans bibliothèque, fonctionne hors ligne
+   =================================================================== */
+function qrSvg(text) {
+  const d = new TextEncoder().encode(text), n = d.length;
+  const T = [0, [26, 7, 1], [44, 10, 1], [70, 15, 1], [100, 20, 1], [134, 26, 1], [172, 18, 2], [196, 20, 2], [242, 24, 2], [292, 30, 2], [346, 18, 4], [404, 20, 4], [466, 24, 4], [532, 26, 4], [581, 30, 4]];
+  let v = 1;
+  while (v <= 14 && n + (v < 10 ? 2 : 3) > T[v][0] - T[v][1] * T[v][2]) v++;
+  if (v > 14) return null;
+  const [tot, ec, nb] = T[v], dcw = tot - ec * nb, sz = 17 + 4 * v;
+  const bits = [], push = (x, l) => { for (let i = l - 1; i >= 0; i--) bits.push((x >>> i) & 1); };
+  push(4, 4); push(n, v < 10 ? 8 : 16); d.forEach((b) => push(b, 8));
+  push(0, Math.min(4, dcw * 8 - bits.length));
+  while (bits.length % 8) bits.push(0);
+  const cw = [];
+  for (let i = 0; i < bits.length; i += 8) cw.push(parseInt(bits.slice(i, i + 8).join(""), 2));
+  for (let p = 0xEC; cw.length < dcw; p ^= 0xFD) cw.push(p);
+  const E = [], G = [];
+  for (let i = 0, x = 1; i < 255; i++) { E[i] = x; G[x] = i; x <<= 1; if (x > 255) x ^= 0x11D; }
+  const mul = (a, b) => a && b ? E[(G[a] + G[b]) % 255] : 0;
+  let g = [1];
+  for (let i = 0; i < ec; i++) { const h = Array(g.length + 1).fill(0); g.forEach((c, j) => { h[j] ^= c; h[j + 1] ^= mul(c, E[i]); }); g = h; }
+  const blocks = [], sl = Math.floor(tot / nb) - ec;
+  let o = 0;
+  for (let b = 0; b < nb; b++) {
+    const len = sl + (b >= nb - tot % nb ? 1 : 0), dt = cw.slice(o, o + len), r = Array(ec).fill(0);
+    o += len;
+    dt.forEach((x) => { const f = x ^ r.shift(); r.push(0); for (let i = 0; i < ec; i++) r[i] ^= mul(g[i + 1], f); });
+    blocks.push([dt, r]);
+  }
+  const seq = [];
+  for (let i = 0; i <= sl; i++) blocks.forEach(([dt]) => { if (i < dt.length) seq.push(dt[i]); });
+  for (let i = 0; i < ec; i++) blocks.forEach(([, r]) => seq.push(r[i]));
+  const fb = [];
+  seq.forEach((x) => { for (let i = 7; i >= 0; i--) fb.push((x >>> i) & 1); });
+  const M = Array.from({ length: sz }, () => Array(sz).fill(0)), F = Array.from({ length: sz }, () => Array(sz).fill(false));
+  const set = (x, y, dark) => { M[y][x] = dark ? 1 : 0; F[y][x] = true; };
+  const finder = (cx, cy) => { for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= sz || y >= sz) continue; const m = Math.max(Math.abs(dx), Math.abs(dy)); set(x, y, m !== 4 && m !== 2); } };
+  finder(3, 3); finder(sz - 4, 3); finder(3, sz - 4);
+  for (let i = 8; i < sz - 8; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+  const A = [[], [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50], [6, 30, 54], [6, 32, 58], [6, 34, 62], [6, 26, 46, 66]][v], L2 = A[A.length - 1];
+  A.forEach((cx) => A.forEach((cy) => {
+    if ((cx === 6 && cy === 6) || (cx === 6 && cy === L2) || (cy === 6 && cx === L2)) return;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(cx + dx, cy + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+  }));
+  const fmtDraw = (mask, put) => {
+    const data = 8 | mask;
+    let r = data;
+    for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+    const f15 = ((data << 10) | r) ^ 0x5412, bt = (i) => ((f15 >>> i) & 1) === 1;
+    for (let i = 0; i <= 5; i++) put(8, i, bt(i));
+    put(8, 7, bt(6)); put(8, 8, bt(7)); put(7, 8, bt(8));
+    for (let i = 9; i < 15; i++) put(14 - i, 8, bt(i));
+    for (let i = 0; i < 8; i++) put(sz - 1 - i, 8, bt(i));
+    for (let i = 8; i < 15; i++) put(8, sz - 15 + i, bt(i));
+    put(8, sz - 8, true);
+  };
+  fmtDraw(0, set);
+  if (v >= 7) {
+    let q = v;
+    for (let i = 0; i < 12; i++) q = (q << 1) ^ ((q >>> 11) * 0x1F25);
+    const vb = (v << 12) | q;
+    for (let i = 0; i < 18; i++) { const bit = ((vb >>> i) & 1) === 1, a = sz - 11 + (i % 3), b = Math.floor(i / 3); set(a, b, bit); set(b, a, bit); }
+  }
+  let k = 0;
+  for (let right = sz - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    for (let vert = 0; vert < sz; vert++) for (let j = 0; j < 2; j++) {
+      const x = right - j, y = ((right + 1) & 2) === 0 ? sz - 1 - vert : vert;
+      if (!F[y][x] && k < fb.length) M[y][x] = fb[k++];
+    }
+  }
+  const MK = [(x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x, y) => x % 3 === 0, (x, y) => (x + y) % 3 === 0, (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => (x * y) % 2 + (x * y) % 3 === 0, (x, y) => ((x * y) % 2 + (x * y) % 3) % 2 === 0, (x, y) => ((x + y) % 2 + (x * y) % 3) % 2 === 0];
+  const pen = (C) => {
+    let p = 0, dark = 0;
+    for (let y = 0; y < sz; y++) for (let x = 0; x < sz; x++) {
+      dark += C[y][x];
+      if (x < sz - 1 && y < sz - 1 && C[y][x] === C[y][x + 1] && C[y][x] === C[y + 1][x] && C[y][x] === C[y + 1][x + 1]) p += 3;
+    }
+    for (let t = 0; t < 2; t++) for (let a = 0; a < sz; a++) {
+      const line = [];
+      for (let b = 0; b < sz; b++) line.push(t ? C[b][a] : C[a][b]);
+      let run = 1;
+      for (let b = 1; b < sz; b++) { if (line[b] === line[b - 1]) { run++; if (run === 5) p += 3; else if (run > 5) p++; } else run = 1; }
+      const str = line.join("");
+      ["00001011101", "10111010000"].forEach((pat) => { let i = -1; while ((i = str.indexOf(pat, i + 1)) >= 0) p += 40; });
+    }
+    return p + (Math.ceil(Math.abs(dark * 20 - sz * sz * 10) / (sz * sz)) - 1) * 10;
+  };
+  let best = null, bp = 1e9;
+  MK.forEach((fn, mask) => {
+    const C = M.map((row, y) => row.map((c, x) => !F[y][x] && fn(x, y) ? c ^ 1 : c));
+    fmtDraw(mask, (x, y, dk) => { C[y][x] = dk ? 1 : 0; });
+    const p = pen(C);
+    if (p < bp) { bp = p; best = C; }
+  });
+  let path = "";
+  for (let y = 0; y < sz; y++) for (let x = 0; x < sz; x++) if (best[y][x]) path += `M${x + 4} ${y + 4}h1v1h-1z`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${sz + 8} ${sz + 8}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
+}
+
+/* ===================================================================
+   PARTAGE (dette ou objectif) : lien + QR, instantané en lecture seule, sans compte.
+   Les données sont dans la partie # du lien : elles ne passent par aucun serveur.
+   =================================================================== */
+const b64e = (o) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64d = (s) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))));
+const SHBTN = (key) => `<button class="gtool" data-a="share" data-id="${key}" aria-label="${L("Partager", "Share")}" title="${L("Partager", "Share")}"><svg viewBox="0 0 24 24"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M6 12v7h12v-7"/></svg></button>`;
+
+function sharePayload(key) {
+  const [k, id] = key.split(":"), T = today(), base = { v: 1, l: S.set.lang === "en" ? "en" : "fr", f: S.set.nom || "", u: T, d: S.set.devise };
+  if (k === "d") {
+    const i = itemOf(id), s = st(i), u = due(i);
+    const h = S.tx.filter((t) => t.itemId === id && t.type === "PAIEMENT").sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3).map((t) => [t.date, t.montant]);
+    return { ...base, t: "d", c: isC(i) ? 1 : 0, n: i.nom, a: i.montant, p: s.done, e: u && !u.next ? [u.ds, u.amount] : i.echeance && !s.solde ? [i.echeance, s.reste] : null, h };
+  }
+  const g = goalGet(id), p = Engine.goalProgress(S, g, T);
+  return { ...base, t: "g", n: goalName(g), a: g.cible, p: p.saved, e: g.date || null };
+}
+
+function shareSheet(key) {
+  const P = sharePayload(key), url = location.origin + location.pathname + "#p=" + b64e(P), qr = qrSvg(url);
+  sheet(`<h3 class="st">${L("Partager", "Share")}</h3>
+    <p class="ss">${L("Un lien en lecture seule, sans compte : il ne montre que cet élément, jamais le reste de tes données.", "A read-only link, no account needed: it shows only this item, never the rest of your data.")}</p>
+    ${qr ? `<div class="qrb">${qr}</div>` : `<p class="zfoot">${L("Trop long pour un QR code : utilise le lien.", "Too long for a QR code: use the link.")}</p>`}
+    <p class="zfoot">${L("Instantané du", "Snapshot of")} ${fdate(P.u)} · ${L("renvoie le lien pour mettre à jour.", "send the link again to update.")}</p>
+    <div class="two"><button class="pb" id="shc">${L("Copier", "Copy")}</button>${navigator.share ? `<button class="pp" id="shn">${L("Envoyer", "Send")}</button>` : ""}</div>`);
+  $("#shc").onclick = async () => { try { await navigator.clipboard.writeText(url); toast(L("Lien copié", "Link copied")); } catch (e) { toast(L("Copie impossible : utilise Envoyer", "Copy failed: use Send")); } };
+  if ($("#shn")) $("#shn").onclick = () => navigator.share({ title: P.n, text: P.n, url }).catch(() => {});
+}
+
+function shareView(P) {
+  S.set.lang = P.l; S.set.devise = P.d || "FCFA"; S.tab = "share";
+  document.body.classList.add("shr"); applyTheme();
+  const m = (v) => dot(v) + "\xA0" + S.set.devise, pct = P.a > 0 ? Math.min(100, Math.round(P.p / P.a * 100)) : 0, left = Math.max(0, P.a - P.p);
+  const who = P.f ? esc(P.f) : L("ton contact", "your contact"), kv = (a, b) => `<div class="kv"><span>${a}</span><b>${b}</b></div>`;
+  let title, rows;
+  if (P.t === "d") {
+    title = P.c ? L(`Ce que tu dois à ${who}`, `What you owe ${who}`) : L(`Ce que ${who} te doit`, `What ${who} owes you`);
+    rows = kv(L("Référence", "Reference"), esc(P.n)) + kv(L("Total", "Total"), m(P.a)) + kv(P.c ? L("Déjà remboursé", "Already repaid") : L("Déjà reçu", "Already received"), m(P.p)) + kv(L("Reste", "Left"), m(left)) +
+      (P.e ? kv(L("Prochaine échéance", "Next due date"), `${fdate(P.e[0])} · ${m(P.e[1])}`) : "") + (P.h || []).map((x) => kv(L("Paiement du", "Payment on") + " " + fdate(x[0]), m(x[1]))).join("");
+  } else {
+    title = esc(P.n);
+    rows = kv(L("Objectif", "Target"), m(P.a)) + kv(L("Épargné", "Saved"), m(P.p)) + kv(L("Reste", "Left"), m(left)) + (P.e ? kv(L("Date cible", "Target date"), fdate(P.e)) : "");
+  }
+  $("#app").innerHTML = `<div class="shv"><small>${L("Suivi partagé", "Shared tracker")}</small><h2>${title}</h2>
+    <div class="pcard"><div style="font-size:24px;font-weight:700">${dot(P.p)} <span style="font-size:14px;opacity:.6">/ ${m(P.a)}</span></div><div class="prt"><i style="width:${pct}%;background:var(--c1)"></i></div><div class="psub">${pct} %</div></div>
+    <div class="box">${rows}</div>
+    <p class="zfoot">${L("Instantané du", "Snapshot of")} ${fdate(P.u)} · ${L("lecture seule. Demande un lien à jour si besoin.", "read-only. Ask for a fresh link if needed.")}</p>
+    ${CFG() ? `<button class="pb" id="shx" style="width:100%">${L("Ouvrir mon app", "Open my app")}</button>` : ""}</div>`;
+  if ($("#shx")) $("#shx").onclick = () => { location.hash = ""; location.reload(); };
+}
+
 const STS_WHY = {
   dime: ["10 % de tes revenus du mois, jamais touch\xE9e", "10% of this month\u2019s income, never touched"],
   dettes: ["\xC9ch\xE9ances dues, ou ton allocation si elle est plus haute", "Due payments, or your allocation if higher"],
@@ -4397,7 +4590,7 @@ function goalSheet(id) {
     <div class="box">${rows.map(([k, v]) => `<div class="kv"><span>${k}</span><b>${esc(v)}</b></div>`).join("")}</div>
     ${ctas.length ? `<div class="two">${ctas.join("")}</div>` : ""}
     ${g.builtin ? "" : `<button class="lk" data-a="goaldel" data-id="${g.id}" style="color:var(--rd)">${L("Supprimer l\u2019objectif", "Delete goal")}</button>`}`);
-  const tools = (buyable ? `<button class="gtool" data-a="goalbuy" data-id="${g.id}" aria-label="${L("Marquer comme acheté", "Mark as bought")}" title="${L("Marquer comme acheté", "Mark as bought")}"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : "") +
+  const tools = SHBTN("g:" + g.id) + (buyable ? `<button class="gtool" data-a="goalbuy" data-id="${g.id}" aria-label="${L("Marquer comme acheté", "Mark as bought")}" title="${L("Marquer comme acheté", "Mark as bought")}"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : "") +
     (g.builtin ? "" : `<button class="gtool" data-a="goaledit" data-id="${g.id}" aria-label="${L("Modifier l’objectif", "Edit goal")}" title="${L("Modifier l’objectif", "Edit goal")}"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>`);
   if (tools) { $("#sh").insertAdjacentHTML("afterbegin", `<div class="gtools">${tools}</div>`); $("#sh h3.st").classList.add("gst"); }
 }
@@ -5113,6 +5306,7 @@ function detail(id) {
   <div class="mid">${big(s.solde ? 0 : s.reste)}<div class="cap2">${s.solde ? "Sold\xE9e" : (isC(i) ? "attendu" : "restant") + " \xB7 " + Math.round(s.p) + "% " + w.done}</div><div class="bar"><i style="width:${s.p}%"></i></div></div>
   <div class="box"><div class="kv"><span>${w.init}</span><b>${money(i.montant)}</b></div><div class="kv"><span>${w.paid}</span><b>${money(s.done)}</b></div><div class="kv"><span>Priorit\xE9</span><b>${PRL[tk(i)] || "Normale"}</b></div></div>
   ${u || e || i.notes ? `<div class="box soft">${u ? `<div class="kv"><span>Prochaine \xE9ch\xE9ance</span><b>${dueTxt(u)}<br><small>${fdate(u.ds)} \xB7 ${money(u.amount)}</small></b></div>` : ""}${e ? `<div class="kv"><span>${i.mensualite > 0 ? "Fin estim\xE9e" : "Date limite"}</span><b>${e}</b></div>` : ""}${i.notes ? `<div class="kv"><span>Notes</span><b>${esc(i.notes)}</b></div>` : ""}</div>` : ""}
+  <button class="inl" data-a="share" data-id="d:${id}">${L("Partager", "Share")} →</button>
   ${!s.solde && !isC(i) ? `<button class="inl" data-a="simdebt" data-id="${id}">${L("Et si je paie plus ?", "What if I pay more?")} →</button>` : ""}
   ${h.length ? `<div class="hl">Derniers paiements</div>` + h.map((t) => `<button class="mr" data-a="tx" data-id="${t.id}"><span>${fdate(t.date)}${t.moyen ? " \xB7 " + ml(t.moyen) : ""}${t.note ? " \xB7 " + esc(t.note) : ""}</span><b>${money(t.montant)}</b></button>`).join("") : ""}
   ${s.solde ? `<div class="three"><button class="pb" data-a="edit" data-id="${id}">Modifier</button><button class="pb" data-a="reopen" data-id="${id}">R\xE9tablir</button><button class="pb rd" data-a="del" data-id="${id}">Supprimer</button></div>` : `<div class="two"><button class="pb" data-a="edit" data-id="${id}">Modifier</button><button class="pp" data-a="pay" data-id="${id}" data-amt="${u ? u.amount : ""}">${w.pay}</button></div><button class="lk" data-a="del" data-id="${id}">Supprimer</button>`}`);
@@ -5502,6 +5696,8 @@ document.addEventListener("click", (e) => {
   else if (a === "zbbrev") zbbModal(id || null);
   else if (a === "sts") stsSheet();
   else if (a === "advgo") advGo(id);
+  else if (a === "sumgo") { S.tab = id; render(); scrollTo(0, 0); }
+  else if (a === "share") shareSheet(id);
   else if (a === "health") healthSheet();
   else if (a === "simdebt") simDebt(id);
   else if (a === "simcash") simCash();
@@ -5692,7 +5888,8 @@ new MutationObserver((ms) => {
 setInterval(() => {
   if (S.tab === "home" && !document.hidden && !document.activeElement.matches("input") && !$("#sh.on")) cowSay(1);
 }, 8e3);
-load();
+const SHP = (() => { try { const m = /^#p=([\w-]+)$/.exec(location.hash); return m ? b64d(m[1]) : null; } catch (e) { return null; } })();
+SHP ? shareView(SHP) : load();
 
 /* ===================================================================
    GLISSER-DÉPOSER : appui long sur une ligne, puis déplacement.
