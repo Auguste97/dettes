@@ -2502,6 +2502,9 @@ html[data-theme=dark] .verd.warn {
 .gtool svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .st.gst{padding:0 74px}
 .kv b.rd{color:var(--rd)}.kv b.am{color:var(--am)}
+[data-sid]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.dragging{position:relative;z-index:6;box-shadow:0 10px 28px rgba(0,0,0,.2);opacity:.97;transition:none!important}
+body.srting{overscroll-behavior:none;cursor:grabbing}
 </style>
 </head>
 <body><div id="app"></div><div id="fab"></div><div id="ov"></div><div id="sh"></div><div id="toast"></div>
@@ -3360,12 +3363,15 @@ const amt = (i) => {
   return u ? u.amount : st(i).reste;
 }, dkey = (i) => (due(i) || { ds: i.echeance || "9999" }).ds, ml = (k) => MOY[k] || "";
 let SENS = "DETTE", AV = 0, PRI = "NORMALE";
-const PR = { HAUTE: 3, NORMALE: 2, BASSE: 1 }, PRL = { HAUTE: "Haute", NORMALE: "Normale", BASSE: "Basse" }, prn = (i) => PR[i.priorite] || 2, prTag = (i) => i.priorite === "HAUTE" ? '<span class="pt h">Priorit\xE9 haute</span>' : i.priorite === "BASSE" ? '<span class="pt b">Basse</span>' : "";
+const tk = (x) => String(x && x.priorite || "NORMALE").split("#")[0];
+const rk = (x) => { const m = String(x && x.priorite || "").split("#")[1]; return m === undefined ? 1e6 : +m; };
+const prSave = (old, tier) => old && String(old.priorite || "").includes("#") && tk(old) === tier ? old.priorite : tier;
+const PR = { HAUTE: 3, NORMALE: 2, BASSE: 1 }, PRL = { HAUTE: "Haute", NORMALE: "Normale", BASSE: "Basse" }, prn = (i) => PR[tk(i)] || 2, prCmp = (a, b) => (PR[tk(b)] || 2) - (PR[tk(a)] || 2) || rk(a) - rk(b), prTag = (i) => tk(i) === "HAUTE" ? '<span class="pt h">Priorit\xE9 haute</span>' : tk(i) === "BASSE" ? '<span class="pt b">Basse</span>' : "";
 
 function drow(i, tag) {
   const s = st(i), u = due(i), w = W(i);
   const sub = s.solde ? "Sold\xE9e" : u ? dueTxt(u) : i.echeance ? late(i) ? '<span class="rd">Date limite d\xE9pass\xE9e</span>' : "Avant le " + fdate(i.echeance) : "Paiement libre";
-  return `<button class="cr" data-a="debt" data-id="${i.id}">${av(i, 42)}<span class="grow"><b>${esc(i.nom)}</b><small>${tag ? isC(i) ? "\xC0 recevoir \xB7 " : "\xC0 payer \xB7 " : ""}${sub}${prTag(i) ? " \xB7 " + prTag(i) : ""}${i.emprunt === true || i.emprunt === "true" ? " \xB7 " + L("Emprunt", "Loan") + (acOf(i.compteEmprunt) ? " " + esc(acOf(i.compteEmprunt).nom) : "") : ""}</small></span><span class="rt"><b>${num(s.solde ? i.montant : s.reste)}</b><small>${s.solde ? w.done : u ? num(u.amount) + (isC(i) ? " attendu" : " d\xFB") : "sur " + num(i.montant)}</small></span></button>`;
+  return `<button class="cr" data-a="debt" data-id="${i.id}"${s.solde ? "" : ` data-sid="${i.id}" data-k="item"`}>${av(i, 42)}<span class="grow"><b>${esc(i.nom)}</b><small>${tag ? isC(i) ? "\xC0 recevoir \xB7 " : "\xC0 payer \xB7 " : ""}${sub}${prTag(i) ? " \xB7 " + prTag(i) : ""}${i.emprunt === true || i.emprunt === "true" ? " \xB7 " + L("Emprunt", "Loan") + (acOf(i.compteEmprunt) ? " " + esc(acOf(i.compteEmprunt).nom) : "") : ""}</small></span><span class="rt"><b>${num(s.solde ? i.montant : s.reste)}</b><small>${s.solde ? w.done : u ? num(u.amount) + (isC(i) ? " attendu" : " d\xFB") : "sur " + num(i.montant)}</small></span></button>`;
 }
 const sorted = () => S.tx.filter((t) => itemOf(t.itemId)).sort((a, b) => (b.date + b.creeLe).localeCompare(a.date + a.creeLe));
 const mkey = (y, m) => y + "-" + String(m + 1).padStart(2, "0");
@@ -4350,10 +4356,10 @@ const goalName = (g) => (g.id === "FU" ? L(g.nom, "Emergency fund") : g.nom);
 const goalSub = (g, p) => [gl(GST[p.status]), g.date && p.status !== "ACHETE" ? L("avant ", "by ") + fdate(g.date) : "", p.etaMonth ? L("estim\xE9 ", "est. ") + monthLabel(p.etaMonth) : ""].filter(Boolean).join(" \xB7 ");
 
 function goalsHtml() {
-  const T = today(), all = [Engine.fundGoal(S), ...S.go];
+  const T = today(), all = [Engine.fundGoal(S), ...S.go.slice().sort(prCmp)];
   const card = (g) => {
     const p = Engine.goalProgress(S, g, T);
-    return `<button class="gcard" data-a="goal" data-id="${g.id}">
+    return `<button class="gcard" data-a="goal" data-id="${g.id}"${g.builtin ? "" : ` data-sid="${g.id}" data-k="go"`}>
       <div class="gtop"><b>${esc(goalName(g))}</b><span>${mdot(p.saved)} / ${dot(g.cible)}</span></div>
       <div class="prt"><i style="width:${p.pct}%;background:${p.status === "ACHETE" ? "var(--cl)" : "var(--c1)"}"></i></div>
       <small>${esc(goalSub(g, p))}${p.late ? ` \xB7 <span class="rd">${L("date d\xE9pass\xE9e", "date passed")}</span>` : ""}</small>
@@ -4361,7 +4367,8 @@ function goalsHtml() {
   };
   return `<div class="sx"><span>${L("Objectifs", "Goals")}</span><button class="inl" style="margin:0" data-a="goalnew">+ ${L("Objectif", "Goal")}</button></div>
     ${all.map(card).join("")}
-    <button class="bnr" data-a="gate">${L("Puis-je l\u2019acheter ?", "Can I buy it?")} \u2192</button>`;
+    <button class="bnr" data-a="gate">${L("Puis-je l\u2019acheter ?", "Can I buy it?")} \u2192</button>
+    ${S.go.length > 1 ? DRAGHINT() : ""}`;
 }
 
 function goalSheet(id) {
@@ -4373,7 +4380,7 @@ function goalSheet(id) {
   const rows = [
     [L("Type", "Type"), gl(GT[g.type] || GT.PROJET)],
     ...(g.date ? [[L("Date cible", "Target date"), fdate(g.date)]] : []),
-    [L("Priorit\xE9", "Priority"), gl(GPRI[g.priorite] || GPRI.NORMALE)],
+    [L("Priorit\xE9", "Priority"), gl(GPRI[tk(g)] || GPRI.NORMALE)],
     [L("Statut", "Status"), gl(GST[p.status])],
     [L("Rythme moyen", "Average pace"), p.rate ? mdot(p.rate) + per : "\u2014"],
     ...(p.etaMonth ? [[L("Fin estim\xE9e", "Estimated finish"), monthLabel(p.etaMonth)]] : []),
@@ -4407,14 +4414,14 @@ function goalForm(id, pre) {
       <div class="kv"><span>${L("Nom", "Name")}</span><input id="g_n" placeholder="${L("Ex. Ordinateur", "e.g. Laptop")}" value="${esc(GF.nom)}"></div>
       <div class="kv"><span>${L("Type", "Type")}</span><select id="g_t">${opt(GT, GF.type)}</select></div>
       <div class="kv"><span>${L("Date cible", "Target date")}</span><input id="g_d" type="date" value="${GF.date || ""}"></div>
-      <div class="kv"><span>${L("Priorit\xE9", "Priority")}</span><select id="g_p">${opt(GPRI, GF.priorite)}</select></div>
+      <div class="kv"><span>${L("Priorit\xE9", "Priority")}</span><select id="g_p">${opt(GPRI, tk(GF))}</select></div>
     </div>
     <div class="two"><button class="pb" data-a="close">${L("Annuler", "Cancel")}</button><button class="pp" id="ok">${L("Enregistrer", "Save")}</button></div>`);
   $("#ok").onclick = () => {
     const nom = $("#g_n").value.trim(), cible = parseFloat($("#g_c").value) || 0;
     if (!nom) return toast(L("Nom requis", "Name required"));
     if (!(cible > 0)) return toast(L("Montant requis", "Amount required"));
-    const o = { ...GF, nom, cible, type: $("#g_t").value, date: $("#g_d").value, priorite: $("#g_p").value, creeLe: GF.creeLe || rcNow() };
+    const o = { ...GF, nom, cible, type: $("#g_t").value, date: $("#g_d").value, priorite: prSave(GF, $("#g_p").value), creeLe: GF.creeLe || rcNow() };
     const k = S.go.findIndex((x) => x.id === o.id);
     k < 0 ? S.go.push(o) : S.go[k] = o;
     closeSheet();
@@ -4706,7 +4713,7 @@ function integritySheet() {
 /* ===================================================================
    DETTES : Liste + Bilan
    =================================================================== */
-const byUrgency = (a, b) => prn(b) - prn(a) || dkey(a).localeCompare(dkey(b));
+const byUrgency = (a, b) => prCmp(a, b) || dkey(a).localeCompare(dkey(b));
 
 function debtStats() {
   const D = bySens("DETTE"), C = bySens("CREANCE");
@@ -4730,6 +4737,7 @@ function debtsView() {
   return `<div class="ptabs">${tabs}</div>${S.dv === "bilan" ? debtsBilan() : debtsList()}`;
 }
 
+const DRAGHINT = () => `<p class="zfoot">${L("Maintiens une ligne, puis glisse-la : l’ordre devient la priorité.", "Press and hold a row, then drag it: the order becomes the priority.")}</p>`;
 function debtsList() {
   const k = debtStats();
   const all = bySens(S.sens);
@@ -4737,14 +4745,14 @@ function debtsList() {
   const late_ = active.filter(late).sort(byUrgency);
   const rest = active.filter((i) => !late(i));
   const soon = rest.filter(due).sort(byUrgency);
-  const free = rest.filter((i) => !due(i)).sort((a, b) => prn(b) - prn(a));
+  const free = rest.filter((i) => !due(i)).sort(prCmp);
   const done = all.filter((i) => st(i).solde);
   const card = (key, label, v) => `<button class="dcard ${S.sens === key ? "on" : ""}" data-a="sens" data-t="${key}">
       <span>${label}</span>
       <span><b class="am2">${cmp(v)}</b><small>${esc(S.set.devise)}</small></span>
     </button>`;
   const body = all.length ? debtSection("En retard", late_, mdot(sum(late_, amt)), "late") + debtSection("\xC0 venir", soon, mdot(sum(soon, amt))) + debtSection("Paiement libre", free, mdot(sum(free, (i) => st(i).reste))) + debtSection("Sold\xE9", done, mdot(sum(done, (i) => i.montant))) : `<div class="empty">Aucune ${S.sens === "DETTE" ? "dette" : "cr\xE9ance"}.<br>Appuie sur + pour en ajouter une.</div>`;
-  return `<div class="dcards ${S.hide ? "hid" : ""}">${card("DETTE", "Tu dois", k.rD)}${card("CREANCE", "On te doit", k.rC)}</div>${body}`;
+  return `<div class="dcards ${S.hide ? "hid" : ""}">${card("DETTE", "Tu dois", k.rD)}${card("CREANCE", "On te doit", k.rC)}</div>${body}${all.length > 1 ? DRAGHINT() : ""}`;
 }
 
 function debtMsgs(k) {
@@ -4972,12 +4980,12 @@ function shopCal() {
 
 function shopTab() {
   const T = today(), all = S.shop.map((i) => ({ i, n: sNext(i) }));
-  const byPr = (a, b) => (PR[b.i.priorite] || 2) - (PR[a.i.priorite] || 2) || (a.n || "9").localeCompare(b.n || "9");
+  const byPr = (a, b) => prCmp(a.i, b.i) || (a.n || "9").localeCompare(b.n || "9");
   const due2 = all.filter((x) => x.n && x.n <= T && x.i.lastBought !== T).sort(byPr), chk = all.filter((x) => x.i.lastBought === T), later = all.filter((x) => x.i.lastBought !== T && !(x.n && x.n <= T)).sort(byPr);
   const est = sum(due2, (x) => +x.i.prix || 0), sub = (i) => [i.qte, FREQ[+i.freq], i.date ? fdate(i.date) : ""].filter(Boolean).map(esc).join(" \xB7 "), pr = (i) => i.prix ? `<b class="cp">${dot(i.prix)}</b>` : "";
   const row = (x, on, act, extra) => {
     const i = x.i;
-    return `<div class="cr"><button class="rk ${on ? "on" : ""}" data-a="${act}" data-id="${i.id}" aria-label="${on ? "D\xE9cocher" : "Cocher"}"></button><button class="grow" data-a="shop" data-id="${i.id}" style="text-align:left"><b>${esc(i.nom)}</b><small>${extra}${prTag(i) ? " \xB7 " + prTag(i) : ""}</small></button>${pr(i)}</div>`;
+    return `<div class="cr"${on ? "" : ` data-sid="${i.id}" data-k="shop"`}><button class="rk ${on ? "on" : ""}" data-a="${act}" data-id="${i.id}" aria-label="${on ? "D\xE9cocher" : "Cocher"}"></button><button class="grow" data-a="shop" data-id="${i.id}" style="text-align:left"><b>${esc(i.nom)}</b><small>${extra}${prTag(i) ? " \xB7 " + prTag(i) : ""}</small></button>${pr(i)}</div>`;
   };
   return `<div class="pcard"><div class="pbig">${dot(est)}<em>${esc(S.set.devise)}</em></div><div class="psub">${due2.length} article${due2.length > 1 ? "s" : ""} \xE0 acheter. Un article coch\xE9 est ajout\xE9 \xE0 tes d\xE9penses.</div>${shopCal()}</div>` + (due2.length ? `<div class="sx"><span>\xC0 acheter</span><span>${mdot(est)}</span></div>` + due2.map((x) => {
     const dl = dbt(x.n, T);
@@ -4990,14 +4998,14 @@ function shopTab() {
 
 function shopForm(id) {
   const e = id ? S.shop.find((x) => x.id === id) : null, i = e || { nom: "", qte: "", prix: "", freq: 7, date: "", priorite: "NORMALE" };
-  const PRI = i.priorite || "NORMALE";
+  const PRI = tk(i);
   sheet(`<h3 class="st">${e ? "Modifier l\u2019article" : "Nouvel article"}</h3><p class="ss">Il revient automatiquement dans ta liste selon la fr\xE9quence choisie. Date et priorit\xE9 pour les urgences.</p>
   <div class="box"><div class="kv"><span>Article</span><input id="h_n" placeholder="Ex. Riz" value="${esc(i.nom)}"></div><div class="kv"><span>Quantit\xE9</span><input id="h_q" placeholder="Ex. 5 kg" value="${esc(i.qte)}"></div><div class="kv"><span>Prix estim\xE9</span><input id="h_p" type="number" inputmode="decimal" placeholder="0" value="${i.prix || ""}"></div>${S.acc.length ? `<div class="kv"><span>Compte</span><select id="h_c">${S.acc.map((a) => `<option value="${a.id}" ${a.id === (acOf(i.compte) ? i.compte : defAcc()) ? "selected" : ""}>${esc(a.nom)}</option>`).join("")}</select></div>` : ""}<div class="kv"><span>Fr\xE9quence</span><select id="h_f">${Object.entries(FREQ).map(([k, v]) => `<option value="${k}" ${+k === +i.freq ? "selected" : ""}>${v}</option>`).join("")}</select></div><div class="kv"><span>Date</span><input id="h_d" type="date" value="${i.date || ""}"></div><div class="kv"><span>Priorit\xE9</span><select id="h_pr"><option value="HAUTE" ${PRI === "HAUTE" ? "selected" : ""}>Haute</option><option value="NORMALE" ${PRI === "NORMALE" ? "selected" : ""}>Normale</option><option value="BASSE" ${PRI === "BASSE" ? "selected" : ""}>Basse</option></select></div></div>
   <div class="two"><button class="pb" data-a="close">Annuler</button><button class="pp" id="ok">Enregistrer</button></div>${e ? `<button class="lk" data-a="delShop" data-id="${id}">Supprimer</button>` : ""}`);
   $("#ok").onclick = () => {
     const n = $("#h_n").value.trim();
     if (!n) return toast("Nom requis");
-    const o = { ...e || { lastBought: "", prevBought: "", expId: "" }, id: e ? e.id : uid(), nom: n, qte: $("#h_q").value.trim(), prix: parseFloat($("#h_p").value) || 0, freq: +$("#h_f").value, compte: $("#h_c") ? $("#h_c").value : e && e.compte || "", date: $("#h_d").value || "", priorite: $("#h_pr").value || "NORMALE", creeLe: e ? e.creeLe : today() };
+    const o = { ...e || { lastBought: "", prevBought: "", expId: "" }, id: e ? e.id : uid(), nom: n, qte: $("#h_q").value.trim(), prix: parseFloat($("#h_p").value) || 0, freq: +$("#h_f").value, compte: $("#h_c") ? $("#h_c").value : e && e.compte || "", date: $("#h_d").value || "", priorite: prSave(e, $("#h_pr").value || "NORMALE"), creeLe: e ? e.creeLe : today() };
     const k = S.shop.findIndex((x) => x.id === o.id);
     k < 0 ? S.shop.push(o) : S.shop[k] = o;
     closeSheet();
@@ -5103,7 +5111,7 @@ function detail(id) {
   const i = itemOf(id), s = st(i), u = due(i), e = endEst(i), w = W(i), h = sorted().filter((t) => t.itemId === id).slice(0, 4);
   sheet(`<div style="text-align:center">${av(i, 64)}</div><h3 class="st" style="margin-top:10px">${esc(i.nom)}</h3><p class="ss">${isC(i) ? "On me doit" : "Je dois"} \xB7 ${esc(i.contact || "\u2014")} \xB7 ${i.mensualite > 0 ? money(i.mensualite) + " le " + i.jourEcheance + " du mois" : "Paiement libre"}</p>
   <div class="mid">${big(s.solde ? 0 : s.reste)}<div class="cap2">${s.solde ? "Sold\xE9e" : (isC(i) ? "attendu" : "restant") + " \xB7 " + Math.round(s.p) + "% " + w.done}</div><div class="bar"><i style="width:${s.p}%"></i></div></div>
-  <div class="box"><div class="kv"><span>${w.init}</span><b>${money(i.montant)}</b></div><div class="kv"><span>${w.paid}</span><b>${money(s.done)}</b></div><div class="kv"><span>Priorit\xE9</span><b>${PRL[i.priorite] || "Normale"}</b></div></div>
+  <div class="box"><div class="kv"><span>${w.init}</span><b>${money(i.montant)}</b></div><div class="kv"><span>${w.paid}</span><b>${money(s.done)}</b></div><div class="kv"><span>Priorit\xE9</span><b>${PRL[tk(i)] || "Normale"}</b></div></div>
   ${u || e || i.notes ? `<div class="box soft">${u ? `<div class="kv"><span>Prochaine \xE9ch\xE9ance</span><b>${dueTxt(u)}<br><small>${fdate(u.ds)} \xB7 ${money(u.amount)}</small></b></div>` : ""}${e ? `<div class="kv"><span>${i.mensualite > 0 ? "Fin estim\xE9e" : "Date limite"}</span><b>${e}</b></div>` : ""}${i.notes ? `<div class="kv"><span>Notes</span><b>${esc(i.notes)}</b></div>` : ""}</div>` : ""}
   ${!s.solde && !isC(i) ? `<button class="inl" data-a="simdebt" data-id="${id}">${L("Et si je paie plus ?", "What if I pay more?")} →</button>` : ""}
   ${h.length ? `<div class="hl">Derniers paiements</div>` + h.map((t) => `<button class="mr" data-a="tx" data-id="${t.id}"><span>${fdate(t.date)}${t.moyen ? " \xB7 " + ml(t.moyen) : ""}${t.note ? " \xB7 " + esc(t.note) : ""}</span><b>${money(t.montant)}</b></button>`).join("") : ""}
@@ -5212,7 +5220,7 @@ function debtForm(id, sens) {
   PLAN = i.mensualite > 0 ? "M" : "L";
   SENS = e ? e.type : sens || "DETTE";
   AV = e ? avk(e) : Math.floor(Math.random() * 6);
-  PRI = e && e.priorite || "NORMALE";
+  PRI = tk(e);
   const w = W({ type: SENS });
   sheet(`<h3 class="st" id="ft"></h3><p class="ss" id="fs"></p>
   ${e ? "" : `<div class="seg"><button data-s="DETTE" class="${SENS === "DETTE" ? "on" : ""}">Je dois</button><button data-s="CREANCE" class="${SENS === "CREANCE" ? "on" : ""}">On me doit</button></div>`}
@@ -5245,7 +5253,7 @@ function debtForm(id, sens) {
     if (!n || !(m > 0)) return toast("Nom et montant requis");
     if (M && (!(mens > 0) || jour < 1 || jour > 31)) return toast("Mensualit\xE9 et jour (1 \xE0 31) requis");
     if (pd >= m) return toast("Le montant d\xE9j\xE0 r\xE9gl\xE9 doit \xEAtre inf\xE9rieur au total");
-    const emp = $("#f_emp") && $("#f_emp").value === "1"; const o = { ...e || {}, id: e ? e.id : uid(), type: SENS, avatar: AV, priorite: PRI, nom: n, contact: $("#f_c").value.trim(), montant: m, mensualite: mens, jourEcheance: jour, echeance: M ? "" : $("#f_lim").value, notes: $("#f_notes").value.trim(), emprunt: emp, compteEmprunt: emp && $("#f_emp_acc") ? $("#f_emp_acc").value : "", creeLe: e ? e.creeLe : today() };
+    const emp = $("#f_emp") && $("#f_emp").value === "1"; const o = { ...e || {}, id: e ? e.id : uid(), type: SENS, avatar: AV, priorite: prSave(e, PRI), nom: n, contact: $("#f_c").value.trim(), montant: m, mensualite: mens, jourEcheance: jour, echeance: M ? "" : $("#f_lim").value, notes: $("#f_notes").value.trim(), emprunt: emp, compteEmprunt: emp && $("#f_emp_acc") ? $("#f_emp_acc").value : "", creeLe: e ? e.creeLe : today() };
     const k = S.items.findIndex((x) => x.id === o.id);
     k < 0 ? S.items.push(o) : S.items[k] = o;
     sync("saveItem", o);
@@ -5685,4 +5693,91 @@ setInterval(() => {
   if (S.tab === "home" && !document.hidden && !document.activeElement.matches("input") && !$("#sh.on")) cowSay(1);
 }, 8e3);
 load();
+
+/* ===================================================================
+   GLISSER-DÉPOSER : appui long sur une ligne, puis déplacement.
+   L'ordre devient la priorité (niveau + rang dans la colonne priorite).
+   =================================================================== */
+const SRT = { t: null, el: null, run: [], from: 0, to: 0, active: false, x0: 0, y0: 0, s0: 0, step: 0, rects: [], endAt: 0 };
+const SRT_KIND = { item: ["items", "saveItem"], shop: ["shop", "saveShop"], go: ["go", "saveGoal"] };
+const srtPt = (e) => (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
+
+function srtDown(e) {
+  if (e.type === "mousedown" && e.button !== 0) return;
+  const el = e.target.closest && e.target.closest("[data-sid]");
+  if (!el || e.target.closest(".rk")) return;
+  const p = srtPt(e);
+  Object.assign(SRT, { el, x0: p.clientX, y0: p.clientY, active: false });
+  clearTimeout(SRT.t);
+  SRT.t = setTimeout(srtStart, 380);
+}
+
+function srtStart() {
+  const el = SRT.el;
+  if (!el) return;
+  const k = el.dataset.k, run = [];
+  let a = el;
+  while (a.previousElementSibling && a.previousElementSibling.dataset.sid && a.previousElementSibling.dataset.k === k) a = a.previousElementSibling;
+  for (let n = a; n && n.dataset.sid && n.dataset.k === k; n = n.nextElementSibling) run.push(n);
+  if (run.length < 2) return;
+  SRT.run = run; SRT.from = SRT.to = run.indexOf(el); SRT.s0 = scrollY; SRT.active = true;
+  SRT.rects = run.map((n) => { const r = n.getBoundingClientRect(); return { c: r.top + scrollY + r.height / 2 }; });
+  SRT.step = el.getBoundingClientRect().height + 9;
+  el.classList.add("dragging");
+  document.body.classList.add("srting");
+  if (navigator.vibrate) navigator.vibrate(12);
+}
+
+function srtMove(e) {
+  const p = srtPt(e);
+  if (!SRT.active) {
+    if (SRT.t && (Math.abs(p.clientX - SRT.x0) > 8 || Math.abs(p.clientY - SRT.y0) > 8)) { clearTimeout(SRT.t); SRT.t = null; SRT.el = null; }
+    return;
+  }
+  if (e.cancelable) e.preventDefault();
+  if (p.clientY < 90) scrollBy(0, -12); else if (p.clientY > innerHeight - 90) scrollBy(0, 12);
+  const dy = p.clientY - SRT.y0 + (scrollY - SRT.s0), c = SRT.rects[SRT.from].c + dy;
+  SRT.run[SRT.from].style.transform = `translateY(${dy}px)`;
+  let to = 0, best = 1e9;
+  SRT.rects.forEach((r, i) => { const d = Math.abs(c - r.c); if (d < best) { best = d; to = i; } });
+  SRT.to = to;
+  SRT.run.forEach((n, j) => {
+    if (j === SRT.from) return;
+    const sh = SRT.from < to && j > SRT.from && j <= to ? -SRT.step : SRT.from > to && j < SRT.from && j >= to ? SRT.step : 0;
+    n.style.transition = "transform .15s"; n.style.transform = sh ? `translateY(${sh}px)` : "";
+  });
+}
+
+function srtEnd() {
+  clearTimeout(SRT.t); SRT.t = null;
+  if (!SRT.active) { SRT.el = null; return; }
+  const { run, from, to } = SRT, el = SRT.el, kind = el.dataset.k, id = el.dataset.sid;
+  run.forEach((n) => { n.style.transform = ""; n.style.transition = ""; });
+  el.classList.remove("dragging"); document.body.classList.remove("srting");
+  SRT.active = false; SRT.el = null; SRT.endAt = Date.now();
+  if (from === to) return;
+  const ids = run.map((n) => n.dataset.sid);
+  ids.splice(to, 0, ids.splice(from, 1)[0]);
+  srtCommit(kind, ids, id);
+}
+
+function srtCommit(kind, ids, movedId) {
+  const [arr, fn] = SRT_KIND[kind], list = ids.map((x) => S[arr].find((o) => o.id === x)).filter(Boolean);
+  const k = list.findIndex((o) => o.id === movedId), ref = list[k - 1] || list[k + 1], tier = tk(ref);
+  let changed = false;
+  list.forEach((o, n) => {
+    const t = o.id === movedId ? tier : tk(o), v = t + "#" + (n + 1);
+    if (o.id === movedId && tk(o) !== t) changed = true;
+    if (o.priorite !== v) { o.priorite = v; sync(fn, o); }
+  });
+  render();
+  toast(L("Priorité mise à jour", "Priority updated") + (changed ? " · " + L(PRL[tier], GPRI[tier][1]) : ""));
+}
+
+["touchstart", "mousedown"].forEach((t) => document.addEventListener(t, srtDown, { passive: true }));
+document.addEventListener("touchmove", srtMove, { passive: false });
+document.addEventListener("mousemove", srtMove);
+["touchend", "touchcancel", "mouseup"].forEach((t) => document.addEventListener(t, srtEnd));
+document.addEventListener("click", (e) => { if (Date.now() - SRT.endAt < 450) { e.stopPropagation(); e.preventDefault(); } }, true);
+document.addEventListener("contextmenu", (e) => { if (e.target.closest && e.target.closest("[data-sid]")) e.preventDefault(); });
 </script></body></html>
