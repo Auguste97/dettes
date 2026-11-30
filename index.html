@@ -2484,6 +2484,7 @@ html[data-theme=dark] .verd.warn {
     transition: none;
   }
 }
+.advc{margin:10px 0 0;padding:14px;background:#fff;border-radius:12px;text-align:left}.advc small{display:block;font-size:12px;opacity:.6}.advc .adt{font-size:16px;font-weight:700;margin:2px 0 4px}.advc p{font-size:12px;margin:0 0 10px;opacity:.75}
 </style>
 </head>
 <body><div id="app"></div><div id="fab"></div><div id="ov"></div><div id="sh"></div><div id="toast"></div>
@@ -3027,6 +3028,107 @@ var Engine = (function () {
     return { verdict: verdict, title: TXT && TXT[0], titleEn: TXT && TXT[1], advice: TXT && TXT[2], adviceEn: TXT && TXT[3], checks: checks, afterSts: sts - price, shortfall: Math.max(0, price - liq) };
   }
 
+
+  /* ===================================================================
+     CONSEILLER EN FLUX (lot 5) : action prioritaire, santé, simulations.
+     Ces fonctions lisent et proposent : aucune n'écrit dans les données.
+     =================================================================== */
+  var addMonths = function (ds, n) {
+    var y = +ds.slice(0, 4), m = +ds.slice(5, 7) - 1 + n, d = +ds.slice(8, 10);
+    var yy = y + Math.floor(m / 12), mm = ((m % 12) + 12) % 12, dim = new Date(yy, mm + 1, 0).getDate();
+    return yy + '-' + pad2(mm + 1) + '-' + pad2(Math.min(d, dim));
+  };
+  var cloneEv = function (e) { var c = {}; for (var k in e) c[k] = e[k]; return c; };
+
+  /* Sorties mensuelles moyennes des n mois précédents (dépenses + paiements de dettes), mois sans donnée ignorés */
+  function avgMonthlyOut(D, ym, n) {
+    var y = +ym.slice(0, 4), m = +ym.slice(5, 7) - 1, tot = 0, used = 0;
+    for (var k = 1; k <= n; k++) {
+      var d = new Date(y, m - k, 1), key = d.getFullYear() + '-' + pad2(d.getMonth() + 1);
+      var inM = function (x) { return String(x.date).slice(0, 7) === key; };
+      var v = sum((D.exp || []).filter(function (e) { return isDep(e) && inM(e); }), function (e) { return e.montant; }) +
+        sum((D.tx || []).filter(function (t) { var i = itemOf(D, t.itemId); return t.type === 'PAIEMENT' && i && !isCreance(i) && inM(t); }), function (t) { return t.montant; });
+      if (v > 0) { tot += v; used++; }
+    }
+    return used ? Math.round(tot / used) : 0;
+  }
+
+  /* Trois jauges indépendantes, chacune avec sa formule : pas de score composite */
+  function healthGauges(p) {
+    var out = num(p.monthlyOut), liq = num(p.liquid), dt = num(p.debtTotal), dd = num(p.debtDone), fs = num(p.fuSaved), ft = num(p.fuTarget);
+    var lvl = function (v, lo, ok) { return v < lo ? 'low' : v < ok ? 'mid' : 'ok'; };
+    var months = out > 0 ? Math.round(liq / out * 10) / 10 : null;
+    var dp = dt > 0 ? Math.min(100, Math.round(dd / dt * 100)) : null;
+    var fp = ft > 0 ? Math.min(100, Math.round(fs / ft * 100)) : 0;
+    return {
+      liquidity: { value: months, level: months === null ? 'none' : lvl(months, 1, 3), liquid: liq, monthlyOut: out, target: 3,
+        formula: ['Liquidités ÷ sorties mensuelles moyennes (3 derniers mois). Repère : 3 mois.', 'Cash ÷ average monthly outflows (last 3 months). Benchmark: 3 months.'] },
+      debts: { pct: dp, done: dd, total: dt, left: Math.max(0, dt - dd), level: dp === null ? 'ok' : lvl(dp, 25, 75),
+        formula: ['Total remboursé ÷ total emprunté sur tes dettes (hors créances).', 'Total repaid ÷ total borrowed on your debts (excluding receivables).'] },
+      fund: { pct: fp, saved: fs, target: ft, level: lvl(fp, 25, 100),
+        formula: ['Versé au fonds d’urgence ÷ cible (1 000 000 par défaut, modifiable dans Réglages).', 'Paid into the emergency fund ÷ target (1,000,000 by default, editable in Settings).'] }
+    };
+  }
+
+  /* Action prioritaire : classée selon tes principes (plan et dîme, dettes, trésorerie, confirmations, objectifs) */
+  function nextActions(p) {
+    var A = [], fd = p.fdate || function (d) { return d; };
+    var lateD = (p.lateDebts || [])[0], soonD = (p.soonDebts || [])[0], goalL = (p.goalsLate || [])[0];
+    if (num(p.unallocated) > 0) A.push({ key: 'alloc', prio: 1, amount: num(p.unallocated), go: { a: 'zbb' },
+      title: ['Affecter tes revenus', 'Allocate your income'], cta: ['Ouvrir le plan', 'Open the plan'],
+      why: [fmt(p.unallocated) + ' attendent d’être répartis : la dîme d’abord, puis les dettes, les essentiels et l’épargne.', fmt(p.unallocated) + ' still need a plan: tithe first, then debts, essentials and savings.'] });
+    else if (num(p.dimeRemaining) > 0) A.push({ key: 'dime', prio: 2, amount: num(p.dimeRemaining), go: { a: 'zbb' },
+      title: ['Verser la dîme', 'Pay the tithe'], cta: ['Ouvrir le plan', 'Open the plan'],
+      why: ['Il reste ' + fmt(p.dimeRemaining) + ' de dîme à verser ce mois-ci : elle est inviolable et passe avant tout.', fmt(p.dimeRemaining) + ' of tithe is still due this month: it is inviolable and comes first.'] });
+    if (lateD) A.push({ key: 'late', prio: 3, amount: num(lateD.amount), go: { a: 'debt', id: lateD.id },
+      title: ['Régler ' + lateD.nom, 'Pay ' + lateD.nom], cta: ['Voir la dette', 'View the debt'],
+      why: [lateD.nom + ' a ' + lateD.days + ' j de retard (' + fmt(lateD.amount) + '). Les dettes passent avant l’épargne : objectif zéro dette.', lateD.nom + ' is ' + lateD.days + ' d overdue (' + fmt(lateD.amount) + '). Debts come before savings: zero-debt goal.'] });
+    if (p.tension) A.push({ key: 'tension', prio: 4, amount: 0, go: { a: 'sts' },
+      title: ['Éviter une tension de trésorerie', 'Avoid a cash squeeze'], cta: ['Voir la prévision', 'See the forecast'],
+      why: ['Selon ta prévision, ton solde descendrait à ' + fmt(p.tension.min) + ' le ' + fd(p.tension.date) + '. Décale une dépense ou prévois un revenu.', 'Your forecast shows your balance dropping to ' + fmt(p.tension.min) + ' on ' + fd(p.tension.date) + '. Postpone a cost or plan an income.'] });
+    if (num(p.pendingN) > 0) A.push({ key: 'pending', prio: 5, amount: 0, go: { a: 'sts' },
+      title: ['Confirmer tes opérations récurrentes', 'Confirm your recurring operations'], cta: ['Confirmer', 'Confirm'],
+      why: [p.pendingN + ' opération(s) attendent ta confirmation : sans elle, tes soldes et ta prévision sont incomplets.', p.pendingN + ' operation(s) await your confirmation: without it, your balances and forecast are incomplete.'] });
+    if (soonD) A.push({ key: 'soon', prio: 6, amount: num(soonD.amount), go: { a: 'debt', id: soonD.id },
+      title: ['Préparer l’échéance de ' + soonD.nom, 'Prepare the ' + soonD.nom + ' payment'], cta: ['Voir la dette', 'View the debt'],
+      why: [soonD.nom + ' : ' + fmt(soonD.amount) + ' à régler ' + (soonD.days === 0 ? 'aujourd’hui' : 'dans ' + soonD.days + ' j') + '.', soonD.nom + ': ' + fmt(soonD.amount) + ' due ' + (soonD.days === 0 ? 'today' : 'in ' + soonD.days + ' d') + '.'] });
+    if (goalL) A.push({ key: 'goal', prio: 7, amount: 0, go: { a: 'epa' },
+      title: ['Relancer « ' + goalL.nom + ' »', 'Get “' + goalL.nom + '” back on track'], cta: ['Voir l’épargne', 'View savings'],
+      why: ['Cet objectif est en retard sur son rythme prévu : un versement le remet sur la bonne voie.', 'This goal is behind its planned pace: a contribution puts it back on track.'] });
+    return A.sort(function (a, b) { return a.prio - b.prio; });
+  }
+
+  /* Simulation « et si je paie X de plus par mois ? » : lecture seule */
+  function simulateDebt(p) {
+    var reste = num(p.reste), m = num(p.mensualite), x = Math.max(0, num(p.extra)), T = p.today;
+    var r = { reste: reste, mensualite: m, extra: x, mode: m > 0 ? 'monthly' : 'once' };
+    if (m > 0) {
+      r.monthsBefore = Math.ceil(reste / m);
+      r.monthsAfter = Math.ceil(reste / (m + x));
+      r.saved = r.monthsBefore - r.monthsAfter;
+      r.endBefore = addMonths(T, r.monthsBefore);
+      r.endAfter = addMonths(T, r.monthsAfter);
+    } else {
+      r.resteAfter = Math.max(0, reste - x);
+    }
+    var when = p.dueDate || T, ev = p.events || [];
+    r.inHorizon = when <= addDays(T, 30);
+    r.before = forecast({ start: p.start, today: T, days: 30, events: ev });
+    r.after = forecast({ start: p.start, today: T, days: 30, events: x > 0 && r.inHorizon ? ev.concat([{ date: when, amount: -x, label: 'sim' }]) : ev });
+    r.newTension = !r.before.firstNegative && !!r.after.firstNegative;
+    return r;
+  }
+
+  /* Simulation sur la prévision 30 jours : revenu retardé ou dépense imprévue (copie des événements) */
+  function simulateCash(p) {
+    var ev = (p.events || []).map(cloneEv), sc = p.scenario || {}, T = p.today;
+    if (sc.kind === 'delay' && ev[sc.index]) ev[sc.index].date = addDays(ev[sc.index].date, num(sc.days));
+    else if (sc.kind === 'expense' && num(sc.amount) > 0) ev.push({ date: sc.date || T, amount: -num(sc.amount), label: 'sim' });
+    var before = forecast({ start: p.start, today: T, days: 30, events: p.events || [] });
+    var after = forecast({ start: p.start, today: T, days: 30, events: ev });
+    return { before: before, after: after, minDelta: after.min.balance - before.min.balance, endDelta: after.end - before.end, newTension: !before.firstNegative && !!after.firstNegative };
+  }
+
   return {
     FEE_PREFIX: FEE_PREFIX, RULES: RULES,
     num: num, sum: sum, isDep: isDep, isAdj: isAdj, isCreance: isCreance, itemOf: itemOf, accOf: accOf, isUnassigned: isUnassigned,
@@ -3038,7 +3140,8 @@ var Engine = (function () {
     unallocated: unallocated, canAllocate: canAllocate, allocate: allocate, alLines: alLines, fmt: fmt,
     addDays: addDays, nextOccurrence: nextOccurrence, occurrences: occurrences, recId: recId, pendingRecurring: pendingRecurring, upcomingRecurring: upcomingRecurring,
     recExpense: recExpense, passesOf: passesOf, forecast: forecast, pendingAllocation: pendingAllocation, liquid: liquid, safeToSpend: safeToSpend,
-    fundsCheck: fundsCheck, negatives: negMap, fundGoal: fundGoal, goalSaved: goalSaved, goalProgress: goalProgress, gatekeeper: gatekeeper, GOAL_PREFIX: GOAL_PREFIX
+    fundsCheck: fundsCheck, negatives: negMap, fundGoal: fundGoal, goalSaved: goalSaved, goalProgress: goalProgress, gatekeeper: gatekeeper, GOAL_PREFIX: GOAL_PREFIX,
+    addMonths: addMonths, avgMonthlyOut: avgMonthlyOut, healthGauges: healthGauges, nextActions: nextActions, simulateDebt: simulateDebt, simulateCash: simulateCash
   };
 })();
 </script>
@@ -3505,6 +3608,7 @@ function accueil() {
   const card = (t, v, k, extra, badge, cls) => `<button class="hcard ${cls || ""}" data-a="hgo" data-t="${k}"><div class="hct">${t}</div><div class="hcv"><span class="am2">${dot(v)}</span>${CHEVR}${badge || ""}</div>${extra || ""}</button>`;
   return `<div class="hmx ${S.hide ? "hid" : ""}"><div class="hbar"><button class="hbtn" data-a="hide" aria-label="${S.hide ? "Afficher" : "Masquer"} les montants">${SVG(S.hide ? EYEOFF : EYE)}</button><div class="hbr"><button class="hbtn dark" data-a="zbb" aria-label="Plan d\u2019allocation ZBB">${ZBBICO}${h.un > 0 ? '<i class="dotb"></i>' : ""}</button><button class="hbtn" data-a="gear" aria-label="R\xE9glages">${SVG(IC.gear)}</button></div></div>
   <div class="hsc"><div class="hbub${pop}" id="cb" data-a="sts"><span>${m[CM]}</span></div><button class="hadvb" data-a="cow" aria-label="Conseil suivant">${ADV}</button></div>
+  ${advCard()}
   <div class="hpickw"><button class="hpill" data-a="hsel">${HL[hk] || "D\xE9penses"}${SVG(CHEV)}</button></div>
   <div class="hamt${+ha > 0 ? " on" : ""}"><input id="h_amt" type="number" inputmode="decimal" placeholder="0" value="${esc(ha)}" style="width:${Math.max(1.2, String(ha).length + 0.2)}ch;font-size:${hfs(String(ha).length)}px"><em>${esc(S.set.devise)}</em><button class="hplus" data-a="hadd" aria-label="Ajouter">+</button></div>
   <div class="hcards">${card("Dettes", h.rD, "debts", "", h.nl ? `<i class="hbadge" aria-label="${h.nl} en retard">${h.nl}</i>` : "", "dt")}
@@ -3981,6 +4085,135 @@ function rcRows(list) {
     </div>`).join("");
 }
 
+/* ===================================================================
+   CONSEILLER EN FLUX (lot 5) : adaptateur interface. Les règles sont dans l'Engine.
+   =================================================================== */
+const LA = (x) => L(x[0], x[1]);
+
+function advCtx() {
+  const T = today(), ym = T.slice(0, 7), dime = Engine.dimeStatus(S, ym);
+  const debts = S.items.filter((i) => i.type === "DETTE" && !st(i).solde).map((i) => ({ i, u: due(i) }));
+  const lateDebts = debts.map(({ i, u }) => {
+    if (u && u.status === "late") return { id: i.id, nom: i.nom, days: -u.days, amount: u.amount };
+    if (!u && i.echeance && i.echeance < T) return { id: i.id, nom: i.nom, days: Math.round((Date.parse(T + "T12:00:00Z") - Date.parse(i.echeance + "T12:00:00Z")) / 864e5), amount: st(i).reste };
+    return null;
+  }).filter(Boolean).sort((a, b) => b.days - a.days);
+  const soonDebts = debts.filter(({ u }) => u && u.status === "soon" && !u.next).map(({ i, u }) => ({ id: i.id, nom: i.nom, days: u.days, amount: u.amount })).sort((a, b) => a.days - b.days);
+  let tension = null;
+  if (S.acc.length) {
+    const f = Engine.forecast({ start: Engine.liquid(S), today: T, days: 30, events: forecastEvents() });
+    if (f.firstNegative) tension = { date: f.firstNegative, min: f.min.balance };
+  }
+  const goals = [Engine.fundGoal(S)].concat(S.go.filter((g) => !(g.achete === true || g.achete === "true")));
+  const goalsLate = goals.filter((g) => Engine.goalProgress(S, g, T).late).map((g) => ({ nom: g.nom }));
+  return { unallocated: sum(Engine.unallocated(S), (x) => x.left), dimeRemaining: dime.remaining, lateDebts, soonDebts, tension, pendingN: Engine.pendingRecurring(S, T).length, goalsLate, fdate };
+}
+
+function healthData() {
+  const T = today(), ym = T.slice(0, 7), ds = S.items.filter((i) => i.type === "DETTE"), fu = Engine.fundGoal(S);
+  return Engine.healthGauges({
+    liquid: Engine.liquid(S), monthlyOut: Engine.avgMonthlyOut(S, ym, 3),
+    debtTotal: sum(ds, (i) => i.montant), debtDone: sum(ds, (i) => st(i).done),
+    fuSaved: Engine.goalSaved(S, fu), fuTarget: fu.cible
+  });
+}
+
+function advCard() {
+  const a = Engine.nextActions(advCtx())[0];
+  const amt = a && a.amount > 0 ? ` <b class="am2">${mdot(a.amount)}</b>` : "";
+  return `<div class="advc">
+    <small>${L("À faire maintenant", "Do this now")}</small>
+    <div class="adt">${a ? esc(LA(a.title)) + amt : L("Rien d’urgent", "Nothing urgent")}</div>
+    <p>${a ? esc(LA(a.why)) : L("Tes engagements sont à jour. Garde le cap.", "Your commitments are up to date. Keep going.")}</p>
+    <div class="two"><button class="pb" data-a="health">${L("Santé financière", "Financial health")}</button>${a ? `<button class="pp" data-a="advgo" data-id="${a.key}">${esc(LA(a.cta))}</button>` : ""}</div>
+  </div>`;
+}
+
+function advGo(key) {
+  const a = Engine.nextActions(advCtx()).find((x) => x.key === key);
+  if (!a) return render();
+  const g = a.go;
+  if (g.a === "zbb") zbbModal();
+  else if (g.a === "sts") stsSheet();
+  else if (g.a === "debt") detail(g.id);
+  else if (g.a === "epa") { S.tab = "exp"; S.bf = "EPA"; closeSheet(); render(); scrollTo(0, 0); }
+}
+
+function healthSheet() {
+  const H = healthData(), lab = { low: [L("Fragile", "Fragile"), "rd"], mid: [L("En construction", "Building"), "am"], ok: [L("Solide", "Solid"), ""], none: [L("Pas assez de données", "Not enough data"), ""] };
+  const gauge = (title, big, pct, level, line, formula) => `<div class="box"><div class="kv"><span>${title}</span><b class="${lab[level][1]}">${lab[level][0]}</b></div>
+    <div class="mid" style="padding:6px 0"><div style="font-size:24px;font-weight:700">${big}</div><div class="bar"><i style="width:${pct}%"></i></div><div class="cap2">${line}</div></div>
+    <p class="zfoot" style="margin:0">${L("Formule", "Formula")} : ${esc(LA(formula))}</p></div>`;
+  const l = H.liquidity, d = H.debts, f = H.fund;
+  sheet(`<h3 class="st">${L("Santé financière", "Financial health")}</h3>
+    <p class="ss">${L("Trois jauges, chacune se lit seule : aucun score global.", "Three gauges, each read on its own: no overall score.")}</p>
+    ${gauge(L("Liquidité", "Liquidity"), l.value === null ? "—" : l.value + " " + L("mois", "mo"), l.value === null ? 0 : Math.min(100, l.value / l.target * 100), l.level, `${mdot(l.liquid)} ÷ ${mdot(l.monthlyOut)} ${L("par mois", "per month")}`, H.liquidity.formula)}
+    ${gauge(L("Dettes", "Debts"), d.pct === null ? L("Aucune", "None") : d.pct + " %", d.pct || 0, d.level, d.pct === null ? L("Aucune dette en cours", "No debt at the moment") : `${mdot(d.done)} ${L("remboursés sur", "repaid of")} ${mdot(d.total)}`, d.formula)}
+    ${gauge(L("Fonds d’urgence", "Emergency fund"), f.pct + " %", f.pct, f.level, `${mdot(f.saved)} / ${mdot(f.target)}`, f.formula)}
+    <div class="two"><button class="pp" data-a="close">${L("Fermer", "Close")}</button></div>`);
+}
+
+function simDebt(id, x0) {
+  const i = itemOf(id), s = st(i), u = due(i), T = today(), sd = stsData(), ev = forecastEvents();
+  const run = (x) => Engine.simulateDebt({ reste: s.reste, mensualite: i.mensualite, extra: x, today: T, start: sd.liquid, events: ev, dueDate: u ? u.ds : T });
+  const res = (x) => {
+    const r = run(x);
+    if (!(x > 0)) return `<p class="zfoot">${L("Saisis un montant pour voir l’effet.", "Enter an amount to see the effect.")}</p>`;
+    const first = r.mode === "monthly"
+      ? `<div class="kv"><span>${L("Fin estimée", "Estimated end")}</span><b>${fdate(r.endBefore)} → ${fdate(r.endAfter)}</b></div><div class="kv"><span>${L("Gain", "Saved")}</span><b>${r.saved} ${L("mois", "mo")}</b></div>`
+      : `<div class="kv"><span>${L("Reste après", "Left after")}</span><b>${mdot(r.resteAfter)}</b></div>`;
+    return `<div class="box soft">${first}
+      <div class="kv"><span>${L("Disponible à dépenser", "Safe to spend")}</span><b>${mdot(sd.sts)} → ${mdot(Math.max(0, sd.sts - x))}</b></div>
+      <div class="kv"><span>${L("Point bas à 30 j", "30-day low")}</span><b>${mdot(r.before.min.balance)} → ${mdot(r.after.min.balance)}</b></div></div>
+      ${r.newTension ? `<div class="zwarn">${L(`Cette somme créerait une tension le ${fdate(r.after.firstNegative)}.`, `This amount would create a squeeze on ${fdate(r.after.firstNegative)}.`)}</div>` : ""}
+      ${x > sd.sts ? `<div class="zwarn">${L("Cela dépasse ce que tu peux dépenser sans toucher à tes engagements.", "This exceeds what you can spend without touching your commitments.")}</div>` : ""}
+      ${!r.inHorizon && r.mode === "monthly" ? `<p class="zfoot">${L("Prochaine échéance au-delà de 30 jours : la prévision ne change pas encore.", "Next due date is beyond 30 days: the forecast does not change yet.")}</p>` : ""}`;
+  };
+  const chips = i.mensualite > 0 ? [[Math.round(i.mensualite / 2), "½"], [i.mensualite, "×1"], [i.mensualite * 2, "×2"]].map(([v, l]) => `<button class="chip" data-x="${v}">${l} ${L("mensualité", "instalment")} · ${num(v)}</button>`).join("") : "";
+  sheet(`<h3 class="st">${L("Et si je paie plus ?", "What if I pay more?")}</h3><p class="ss">${esc(i.nom)} · ${L("reste", "left")} ${mdot(s.reste)}${i.mensualite > 0 ? " · " + mdot(i.mensualite) + L(" par mois", " per month") : ""}</p>
+    <div class="amtin"><input id="f_x" type="number" inputmode="decimal" placeholder="0" value="${x0 || ""}"><em>${esc(S.set.devise)}</em></div>
+    <div class="chips">${chips}</div><div id="sr">${res(+x0 || 0)}</div>
+    <p class="zfoot">${L("Simulation : rien n’est enregistré.", "Simulation: nothing is saved.")}</p>
+    <div class="two"><button class="pb" data-a="debt" data-id="${id}">${L("Retour", "Back")}</button><button class="pp" id="sp">${L("Payer", "Pay")}</button></div>`);
+  const inp = $("#f_x"), upd = () => { $("#sr").innerHTML = res(parseFloat(inp.value) || 0); };
+  inp.oninput = upd;
+  document.querySelectorAll(".chip[data-x]").forEach((b) => b.onclick = () => { inp.value = b.dataset.x; upd(); });
+  $("#sp").onclick = () => payForm(id, (u ? u.amount : 0) + (parseFloat(inp.value) || 0));
+}
+
+let SIM = { mode: "exp", amount: "", when: 0, idx: -1, days: 7 };
+function simCash() {
+  const T = today(), sd = stsData(), ev = forecastEvents();
+  const inc = ev.map((e, k) => ({ e, k })).filter((x) => x.e.amount > 0 && x.e.kind === "rec");
+  if (!inc.length) SIM.mode = "exp";
+  if (!inc.some((x) => x.k === SIM.idx)) SIM.idx = inc.length ? inc[0].k : -1;
+  const res = () => {
+    const sc = SIM.mode === "exp" ? { kind: "expense", amount: +SIM.amount || 0, date: addDays(T, SIM.when) } : { kind: "delay", index: SIM.idx, days: SIM.days };
+    if (SIM.mode === "exp" && !(sc.amount > 0)) return `<p class="zfoot">${L("Saisis un montant pour voir l’effet.", "Enter an amount to see the effect.")}</p>`;
+    const r = Engine.simulateCash({ start: sd.liquid, today: T, events: ev, scenario: sc });
+    return `<div class="box soft"><div class="kv"><span>${L("Point bas à 30 j", "30-day low")}</span><b>${mdot(r.before.min.balance)} → ${mdot(r.after.min.balance)}</b></div>
+      <div class="kv"><span>${L("Solde à 30 j", "30-day balance")}</span><b>${mdot(r.before.end)} → ${mdot(r.after.end)}</b></div>
+      ${SIM.mode === "exp" ? `<div class="kv"><span>${L("Disponible à dépenser", "Safe to spend")}</span><b>${mdot(sd.sts)} → ${mdot(Math.max(0, sd.sts - sc.amount))}</b></div>` : ""}</div>
+      ${r.newTension || r.after.firstNegative ? `<div class="zwarn">${L(`Tension prévue le ${fdate(r.after.firstNegative)}.`, `Squeeze expected on ${fdate(r.after.firstNegative)}.`)}</div>` : `<p class="zfoot">${L("Aucun jour de tension prévu dans ce scénario.", "No tight day expected in this scenario.")}</p>`}`;
+  };
+  const ch = (on, att, l) => `<button class="chip ${on ? "on" : ""}" ${att}>${l}</button>`;
+  const body = SIM.mode === "exp"
+    ? `<div class="amtin"><input id="f_x" type="number" inputmode="decimal" placeholder="0" value="${SIM.amount}"><em>${esc(S.set.devise)}</em></div>
+       <div class="chips">${[[0, L("Aujourd’hui", "Today")], [7, L("Dans 7 j", "In 7 d")], [15, L("Dans 15 j", "In 15 d")]].map(([v, l]) => ch(SIM.when === v, `data-sw="${v}"`, l)).join("")}</div>`
+    : `<div class="chips">${inc.slice(0, 4).map((x) => ch(SIM.idx === x.k, `data-si="${x.k}"`, `${esc(x.e.label)} · ${num(x.e.amount)}`)).join("")}</div>
+       <div class="chips">${[7, 15, 30].map((d) => ch(SIM.days === d, `data-sd="${d}"`, L(`Retard ${d} j`, `${d} d late`))).join("")}</div>`;
+  sheet(`<h3 class="st">${L("Et si… ?", "What if…?")}</h3><p class="ss">${L("Teste un imprévu sur ta prévision 30 jours.", "Test a surprise on your 30-day forecast.")}</p>
+    <div class="chips">${ch(SIM.mode === "exp", 'data-sm="exp"', L("Dépense imprévue", "Unexpected cost"))}${inc.length ? ch(SIM.mode === "delay", 'data-sm="delay"', L("Revenu retardé", "Delayed income")) : ""}</div>
+    ${body}<div id="sr">${res()}</div>
+    <p class="zfoot">${L("Simulation : rien n’est enregistré.", "Simulation: nothing is saved.")}</p>
+    <div class="two"><button class="pp" data-a="sts">${L("Retour", "Back")}</button></div>`);
+  const on = (sel, f) => document.querySelectorAll(sel).forEach((b) => b.onclick = () => { f(b.dataset); simCash(); });
+  on(".chip[data-sm]", (d) => SIM.mode = d.sm); on(".chip[data-sw]", (d) => SIM.when = +d.sw);
+  on(".chip[data-si]", (d) => SIM.idx = +d.si); on(".chip[data-sd]", (d) => SIM.days = +d.sd);
+  const inp = $("#f_x");
+  if (inp) inp.oninput = () => { SIM.amount = inp.value; $("#sr").innerHTML = res(); };
+}
+
 const STS_WHY = {
   dime: ["10 % de tes revenus du mois, jamais touch\xE9e", "10% of this month\u2019s income, never touched"],
   dettes: ["\xC9ch\xE9ances dues, ou ton allocation si elle est plus haute", "Due payments, or your allocation if higher"],
@@ -4014,6 +4247,7 @@ function stsSheet() {
     <div class="sx"><span>${L("Pr\xE9vision 30 jours", "30-day forecast")}</span><span>${mdot(f.end)}</span></div>
     <div class="pcard" style="padding:14px 14px 8px">${forecastChart(f)}<p class="zfoot" style="margin:2px 0 6px">${lowText}</p></div>
     ${upcoming.length ? `<div class="sx"><span>${L("\xC0 venir", "Coming up")}</span><span></span></div><div class="zrcp">${upcoming.map((e) => `<div class="zrow"><div class="zl"><b>${esc(e.label)}</b><small>${fdate(e.date)}</small></div><div class="zr"><b>${e.amount < 0 ? "\u2212" : "+"}${mdot(Math.abs(e.amount))}</b></div></div>`).join("")}</div>` : ""}
+    <div class="two"><button class="pb" data-a="health">${L("Santé financière", "Financial health")}</button><button class="pb" data-a="simcash">${L("Et si… ?", "What if…?")}</button></div>
     <div class="two"><button class="pp" data-a="close">${L("Fermer", "Close")}</button></div>
     <p class="zfoot">${L(`Calcul\xE9 le ${fdate(T)}. Hypoth\xE8ses : soldes actuels, op\xE9rations r\xE9currentes, \xE9ch\xE9ances de dettes et courses planifi\xE9es. Les revenus non planifi\xE9s et les cr\xE9ances \xE0 recevoir ne sont pas compt\xE9s.`, `Calculated on ${fdate(T)}. Assumptions: current balances, recurring operations, debt due dates and planned groceries. Unplanned income and receivables are not counted.`)}</p>`);
 }
@@ -4850,6 +5084,7 @@ function detail(id) {
   <div class="mid">${big(s.solde ? 0 : s.reste)}<div class="cap2">${s.solde ? "Sold\xE9e" : (isC(i) ? "attendu" : "restant") + " \xB7 " + Math.round(s.p) + "% " + w.done}</div><div class="bar"><i style="width:${s.p}%"></i></div></div>
   <div class="box"><div class="kv"><span>${w.init}</span><b>${money(i.montant)}</b></div><div class="kv"><span>${w.paid}</span><b>${money(s.done)}</b></div><div class="kv"><span>Priorit\xE9</span><b>${PRL[i.priorite] || "Normale"}</b></div></div>
   ${u || e || i.notes ? `<div class="box soft">${u ? `<div class="kv"><span>Prochaine \xE9ch\xE9ance</span><b>${dueTxt(u)}<br><small>${fdate(u.ds)} \xB7 ${money(u.amount)}</small></b></div>` : ""}${e ? `<div class="kv"><span>${i.mensualite > 0 ? "Fin estim\xE9e" : "Date limite"}</span><b>${e}</b></div>` : ""}${i.notes ? `<div class="kv"><span>Notes</span><b>${esc(i.notes)}</b></div>` : ""}</div>` : ""}
+  ${!s.solde && !isC(i) ? `<button class="inl" data-a="simdebt" data-id="${id}">${L("Et si je paie plus ?", "What if I pay more?")} →</button>` : ""}
   ${h.length ? `<div class="hl">Derniers paiements</div>` + h.map((t) => `<button class="mr" data-a="tx" data-id="${t.id}"><span>${fdate(t.date)}${t.moyen ? " \xB7 " + ml(t.moyen) : ""}${t.note ? " \xB7 " + esc(t.note) : ""}</span><b>${money(t.montant)}</b></button>`).join("") : ""}
   ${s.solde ? `<div class="three"><button class="pb" data-a="edit" data-id="${id}">Modifier</button><button class="pb" data-a="reopen" data-id="${id}">R\xE9tablir</button><button class="pb rd" data-a="del" data-id="${id}">Supprimer</button></div>` : `<div class="two"><button class="pb" data-a="edit" data-id="${id}">Modifier</button><button class="pp" data-a="pay" data-id="${id}" data-amt="${u ? u.amount : ""}">${w.pay}</button></div><button class="lk" data-a="del" data-id="${id}">Supprimer</button>`}`);
 }
@@ -5237,6 +5472,10 @@ document.addEventListener("click", (e) => {
   else if (a === "integrity") integritySheet();
   else if (a === "zbbrev") zbbModal(id || null);
   else if (a === "sts") stsSheet();
+  else if (a === "advgo") advGo(id);
+  else if (a === "health") healthSheet();
+  else if (a === "simdebt") simDebt(id);
+  else if (a === "simcash") simCash();
   else if (a === "rcok") rcOk(id);
   else if (a === "rcskip") rcSkip(id);
   else if (a === "rcmanage") rcManage();
