@@ -3330,7 +3330,7 @@ async function api(fn, ...a) {
 
 function cacheSave() {
   try {
-    localStorage.setItem("dg_cache", JSON.stringify({ items: S.items, tx: S.tx, set: S.set, exp: S.exp, tr: S.tr, al: S.al, rc: S.rc, go: S.go, shop: S.shop, acc: S.acc, to: S.to }));
+    localStorage.setItem("dg_cache", JSON.stringify({ items: S.items, tx: S.tx, set: S.set, exp: S.exp, tr: S.tr, al: S.al, rc: S.rc, go: S.go, shop: S.shop, acc: S.acc, to: S.to, sh: S.sh }));
   } catch (e) {
   }
 }
@@ -3338,6 +3338,7 @@ function cacheSave() {
 async function sync(fn, ...a) {
   try {
     await api(fn, ...a);
+    if (/^(saveTransaction|saveExpense|saveItem|saveGoal|setDeleted)$/.test(fn)) shareSoon();
   } catch (e) {
     toast("\xC9chec de l\u2019enregistrement : " + (e.message || e));
     load();
@@ -4420,7 +4421,7 @@ function sharePayload(key) {
   return { ...base, t: "g", n: goalName(g), a: g.cible, p: p.saved, e: g.date || null };
 }
 
-function shareSheet(key) {
+function shareSnapSheet(key) {
   const P = sharePayload(key), url = location.origin + location.pathname + "#p=" + b64e(P), qr = qrSvg(url);
   sheet(`<h3 class="st">${L("Partager", "Share")}</h3>
     <p class="ss">${L("Un lien en lecture seule, sans compte : il ne montre que cet élément, jamais le reste de tes données.", "A read-only link, no account needed: it shows only this item, never the rest of your data.")}</p>
@@ -4431,7 +4432,7 @@ function shareSheet(key) {
   if ($("#shn")) $("#shn").onclick = () => navigator.share({ title: P.n, text: P.n, url }).catch(() => {});
 }
 
-function shareView(P) {
+function shareView(P, live) {
   S.set.lang = P.l; S.set.devise = P.d || "FCFA"; S.tab = "share";
   document.body.classList.add("shr"); applyTheme();
   const m = (v) => dot(v) + "\xA0" + S.set.devise, pct = P.a > 0 ? Math.min(100, Math.round(P.p / P.a * 100)) : 0, left = Math.max(0, P.a - P.p);
@@ -4448,7 +4449,7 @@ function shareView(P) {
   $("#app").innerHTML = `<div class="shv"><small>${L("Suivi partagé", "Shared tracker")}</small><h2>${title}</h2>
     <div class="pcard"><div style="font-size:24px;font-weight:700">${dot(P.p)} <span style="font-size:14px;opacity:.6">/ ${m(P.a)}</span></div><div class="prt"><i style="width:${pct}%;background:var(--c1)"></i></div><div class="psub">${pct} %</div></div>
     <div class="box">${rows}</div>
-    <p class="zfoot">${L("Instantané du", "Snapshot of")} ${fdate(P.u)} · ${L("lecture seule. Demande un lien à jour si besoin.", "read-only. Ask for a fresh link if needed.")}</p>
+    <p class="zfoot">${live ? L("Mis à jour le", "Updated on") + " " + fdate(P.u) + " · " + L("se met à jour automatiquement, lecture seule.", "updates automatically, read-only.") : L("Instantané du", "Snapshot of") + " " + fdate(P.u) + " · " + L("lecture seule. Demande un lien à jour si besoin.", "read-only. Ask for a fresh link if needed.")}</p>
     ${CFG() ? `<button class="pb" id="shx" style="width:100%">${L("Ouvrir mon app", "Open my app")}</button>` : ""}</div>`;
   if ($("#shx")) $("#shx").onclick = () => { location.hash = ""; location.reload(); };
 }
@@ -4567,6 +4568,108 @@ function tonDel(id) {
   render();
   sync("setDeleted", "to", id, true);
   toast(L("Tontine supprimée", "Tontine deleted"));
+}
+
+/* ===================================================================
+   PARTAGE EN DIRECT : l'app pousse un instantané à jour dans la feuille Shares ;
+   le destinataire lit CET instantané via un identifiant aléatoire (aucun jeton, aucun autre accès).
+   =================================================================== */
+const SHLAST = {};
+let shT = null;
+const rndId = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18)))).replace(/\+/g, "-").replace(/\//g, "_");
+
+function shareSoon() { clearTimeout(shT); shT = setTimeout(shareRefresh, 1500); }
+
+function shareRefresh() {
+  (S.sh || []).slice().forEach((r) => {
+    let P = null;
+    try { P = sharePayload(r.ref); } catch (e) { P = null; }
+    if (!P || !P.n) { S.sh = S.sh.filter((x) => x.id !== r.id); sync("setDeleted", "sh", r.id, true); return; }
+    const c = JSON.stringify({ ...P, u: 0 });
+    if (SHLAST[r.id] === c) return;
+    SHLAST[r.id] = c;
+    sync("saveShare", { id: r.id, snap: JSON.stringify(P), maj: rcNow() });
+  });
+}
+
+function shareSheet(key) {
+  const live = (S.sh || []).find((x) => x.ref === key);
+  if (live) return shareLiveSheet(live);
+  sheet(`<h3 class="st">${L("Partager", "Share")}</h3>
+    <p class="ss">${L("Le destinataire suit cet élément à tout moment, sans compte, et voit les mises à jour automatiquement.", "The recipient follows this item at any time, no account needed, and sees updates automatically.")}</p>
+    <div class="box soft"><div class="kv"><span>${L("Il voit", "They see")}</span><b>${L("Montants, paiements récents", "Amounts, recent payments")}</b></div><div class="kv"><span>${L("Il ne voit pas", "They do not see")}</span><b>${L("Le reste de tes données", "The rest of your data")}</b></div></div>
+    <p class="zfoot">${L("Toute personne qui a le lien peut le consulter. Tu peux arrêter le partage à tout moment.", "Anyone with the link can view it. You can stop sharing at any time.")}</p>
+    <div class="two"><button class="pb" id="shs">${L("Instantané", "Snapshot")}</button><button class="pp" id="shl">${L("Lien en direct", "Live link")}</button></div>`);
+  $("#shs").onclick = () => shareSnapSheet(key);
+  $("#shl").onclick = () => {
+    const P = sharePayload(key), rec = { id: rndId(), kind: key[0], ref: key, snap: JSON.stringify(P), maj: rcNow(), vues: 0 };
+    SHLAST[rec.id] = JSON.stringify({ ...P, u: 0 });
+    S.sh = (S.sh || []).concat([{ id: rec.id, kind: rec.kind, ref: key, maj: rec.maj, vues: 0 }]);
+    sync("saveShare", rec);
+    shareLiveSheet(S.sh[S.sh.length - 1]);
+  };
+}
+
+function shareLiveSheet(rec) {
+  const url = location.origin + location.pathname + "#l=" + rec.id + "." + b64e(CFG().url), qr = qrSvg(url);
+  sheet(`<h3 class="st">${L("Lien en direct", "Live link")}</h3>
+    <p class="ss">${L("Se met à jour tout seul : le destinataire n’a rien à redemander.", "Updates by itself: the recipient never has to ask again.")}</p>
+    ${qr ? `<div class="qrb">${qr}</div>` : ""}
+    <p class="zfoot">${rec.vues ? L(`Consulté ${rec.vues} fois`, `Viewed ${rec.vues} times`) + (rec.vuLe ? " · " + L("dernière fois le ", "last on ") + fdate(String(rec.vuLe).slice(0, 10)) : "") : L("Pas encore consulté", "Not viewed yet")}</p>
+    <div class="two"><button class="pb" id="shc">${L("Copier", "Copy")}</button>${navigator.share ? `<button class="pp" id="shn">${L("Envoyer", "Send")}</button>` : ""}</div>
+    <button class="lk" id="shx2" style="color:var(--rd)">${L("Arrêter le partage", "Stop sharing")}</button>`);
+  $("#shc").onclick = async () => { try { await navigator.clipboard.writeText(url); toast(L("Lien copié", "Link copied")); } catch (e) { toast(L("Copie impossible : utilise Envoyer", "Copy failed: use Send")); } };
+  if ($("#shn")) $("#shn").onclick = () => navigator.share({ url }).catch(() => {});
+  $("#shx2").onclick = () => {
+    if (!confirm(L("Arrêter le partage ? Le lien cessera de fonctionner pour tout le monde.", "Stop sharing? The link will stop working for everyone."))) return;
+    S.sh = S.sh.filter((x) => x.id !== rec.id);
+    sync("setDeleted", "sh", rec.id, true);
+    closeSheet();
+    toast(L("Partage arrêté", "Sharing stopped"));
+  };
+}
+
+function liveFetch(url, id) {
+  const q = url + (url.includes("?") ? "&" : "?") + "s=" + encodeURIComponent(id);
+  return fetch(q).then((r) => r.json()).catch(() => new Promise((ok, ko) => {
+    const cb = "lv" + Math.random().toString(36).slice(2), sc = document.createElement("script");
+    const t = setTimeout(() => { sc.remove(); ko(new Error("timeout")); }, 12000);
+    window[cb] = (d) => { clearTimeout(t); sc.remove(); delete window[cb]; ok(d); };
+    sc.onerror = () => { clearTimeout(t); ko(new Error("net")); };
+    sc.src = q + "&callback=" + cb;
+    document.head.appendChild(sc);
+  }));
+}
+
+function liveMsg(t) { $("#app").innerHTML = `<div class="shv"><small>${L("Suivi partagé", "Shared tracker")}</small><h2>${t}</h2></div>`; }
+
+async function liveView(id, u) {
+  document.body.classList.add("shr");
+  S.tab = "share";
+  let url, last = "";
+  try { url = b64d(u); } catch (e) { return liveMsg(L("Lien invalide.", "Invalid link.")); }
+  liveMsg(L("Chargement…", "Loading…"));
+  const key = "dg_live_" + id;
+  const pull = async () => {
+    try {
+      const r = await liveFetch(url, id);
+      if (r && r.error) { try { localStorage.removeItem(key); } catch (e) {} return liveMsg(r.error === "revoked" ? L("Ce partage n’est plus actif. Demande un nouveau lien.", "This share is no longer active. Ask for a new link.") : L("Service momentanément indisponible.", "Service temporarily unavailable.")); }
+      if (r && r.data) {
+        const c = JSON.stringify(r.data);
+        try { localStorage.setItem(key, c); } catch (e) {}
+        if (c !== last) { last = c; shareView(r.data, true); }
+        return;
+      }
+      liveMsg(L("Pas encore de données.", "No data yet."));
+    } catch (e) {
+      let c = null;
+      try { c = localStorage.getItem(key); } catch (x) {}
+      if (c) { if (c !== last) { last = c; shareView(JSON.parse(c), true); } toast(L("Hors ligne : dernière version enregistrée", "Offline: last saved version")); }
+      else liveMsg(L("Impossible de charger. Vérifie ta connexion.", "Could not load. Check your connection."));
+    }
+  };
+  await pull();
+  setInterval(() => { if (!document.hidden) pull(); }, 60000);
 }
 
 const STS_WHY = {
@@ -5962,6 +6065,8 @@ async function load() {
     S.rc = (S.rc || []).map(normRc);
     S.go = S.go || [];
     S.to = S.to || [];
+    S.sh = S.sh || [];
+    shareSoon();
     S.loaded = 1;
     render();
   } catch (e) {
@@ -6037,7 +6142,8 @@ setInterval(() => {
   if (S.tab === "home" && !document.hidden && !document.activeElement.matches("input") && !$("#sh.on")) cowSay(1);
 }, 8e3);
 const SHP = (() => { try { const m = /^#p=([\w-]+)$/.exec(location.hash); return m ? b64d(m[1]) : null; } catch (e) { return null; } })();
-SHP ? shareView(SHP) : load();
+const SHL = /^#l=([\w-]+)\.([\w-]+)$/.exec(location.hash);
+SHP ? shareView(SHP) : SHL ? liveView(SHL[1], SHL[2]) : load();
 
 /* ===================================================================
    GLISSER-DÉPOSER : appui long sur une ligne, puis déplacement.
