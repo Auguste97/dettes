@@ -2524,7 +2524,7 @@ var Engine = (function () {
 
   /* Principes financiers personnels (utilisés par le moteur d'allocation, lot 2) */
   var RULES = {
-    dime: { rate: 0.10, inviolable: true, excludeSources: ['Remboursement'] },
+    dime: { rate: 0.10, inviolable: true, excludeSources: ['Remboursement', 'Tontine'] },
     epargne: { rate: 0.10 },
     loisirs: { rate: 0.05 },
     fondsUrgence: { cible: 1000000, source: 'Fonds d\u2019urgence' },
@@ -3175,6 +3175,26 @@ var Engine = (function () {
       text: scope === 'day' ? ['Aujourd’hui tu as ' + join(fr, 'et') + '.', 'Today you have ' + join(en, 'and') + '.'] : ['Cette semaine tu as ' + join(fr, 'et') + '.', 'This week you have ' + join(en, 'and') + '.'] };
   }
 
+
+  /* Tontines : tours, cotisations (tc_<id>_<n>), pot reçu (tp_<id>_a mise rendue, tp_<id>_g gain net).
+     La dîme ne porte que sur le gain net : la mise rendue a la source « Tontine », exclue de la base. */
+  function tontineTours(t) {
+    var names = String(t.membres || '').split('|').filter(Boolean), f = +t.freq || 30, out = [];
+    for (var n = 1; n <= names.length; n++) out.push({ n: n, who: names[n - 1], mine: n === +t.moi, date: f === 30 ? addMonths(t.debut, n - 1) : addDays(t.debut, (n - 1) * f) });
+    return out;
+  }
+  function tontineState(t, D, today) {
+    var exp = D.exp || [], has = function (id) { return exp.some(function (e) { return e.id === id; }); };
+    var tours = tontineTours(t).map(function (x) { x.paid = has('tc_' + t.id + '_' + x.n); x.late = !x.paid && x.date < today; x.today = !x.paid && x.date === today; return x; });
+    var stake = sum(exp.filter(function (e) { return String(e.id).indexOf('tc_' + t.id + '_') === 0; }), function (e) { return e.montant; });
+    return { tours: tours, N: tours.length, paidN: tours.filter(function (x) { return x.paid; }).length, stake: stake,
+      next: tours.filter(function (x) { return !x.paid; })[0] || null, received: has('tp_' + t.id + '_a') || has('tp_' + t.id + '_g'), pot: num(t.cotisation) * tours.length };
+  }
+  function tontineReceipt(D, pot, stake) {
+    var r = Math.min(num(pot), num(stake)), g = Math.max(0, num(pot) - r);
+    return { stake: r, gain: g, dime: Math.round(g * rules(D).dime) };
+  }
+
   return {
     FEE_PREFIX: FEE_PREFIX, RULES: RULES,
     num: num, sum: sum, isDep: isDep, isAdj: isAdj, isCreance: isCreance, itemOf: itemOf, accOf: accOf, isUnassigned: isUnassigned,
@@ -3187,7 +3207,7 @@ var Engine = (function () {
     addDays: addDays, nextOccurrence: nextOccurrence, occurrences: occurrences, recId: recId, pendingRecurring: pendingRecurring, upcomingRecurring: upcomingRecurring,
     recExpense: recExpense, passesOf: passesOf, forecast: forecast, pendingAllocation: pendingAllocation, liquid: liquid, safeToSpend: safeToSpend,
     fundsCheck: fundsCheck, negatives: negMap, fundGoal: fundGoal, goalSaved: goalSaved, goalProgress: goalProgress, gatekeeper: gatekeeper, GOAL_PREFIX: GOAL_PREFIX,
-    addMonths: addMonths, avgMonthlyOut: avgMonthlyOut, healthGauges: healthGauges, nextActions: nextActions, simulateDebt: simulateDebt, simulateCash: simulateCash, daySummary: daySummary
+    addMonths: addMonths, avgMonthlyOut: avgMonthlyOut, healthGauges: healthGauges, nextActions: nextActions, simulateDebt: simulateDebt, simulateCash: simulateCash, daySummary: daySummary, tontineState: tontineState, tontineReceipt: tontineReceipt
   };
 })();
 </script>
@@ -3310,7 +3330,7 @@ async function api(fn, ...a) {
 
 function cacheSave() {
   try {
-    localStorage.setItem("dg_cache", JSON.stringify({ items: S.items, tx: S.tx, set: S.set, exp: S.exp, tr: S.tr, al: S.al, rc: S.rc, go: S.go, shop: S.shop, acc: S.acc }));
+    localStorage.setItem("dg_cache", JSON.stringify({ items: S.items, tx: S.tx, set: S.set, exp: S.exp, tr: S.tr, al: S.al, rc: S.rc, go: S.go, shop: S.shop, acc: S.acc, to: S.to }));
   } catch (e) {
   }
 }
@@ -4271,9 +4291,10 @@ function simCash() {
 function sumLine() {
   const T = today(), W = addDays(T, 7);
   const dues = S.items.filter((i) => i.type === "DETTE").map(due).filter((u) => u && !u.next && u.amount > 0);
+  const tn = (S.to || []).map((t) => Engine.tontineState(t, S, T).next).filter(Boolean);
   const sh = S.shop.map((i) => ({ i, n: sNext(i) })).filter((x) => x.n && x.i.lastBought !== T);
   const r = Engine.daySummary({
-    late: advCtx().lateDebts.length, dueToday: dues.filter((u) => u.days === 0).length, dueWeek: dues.filter((u) => u.days >= 0 && u.days <= 7).length,
+    late: advCtx().lateDebts.length, dueToday: dues.filter((u) => u.days === 0).length + tn.filter((x) => x.date <= T).length, dueWeek: dues.filter((u) => u.days >= 0 && u.days <= 7).length + tn.filter((x) => x.date <= W).length,
     shopToday: sh.filter((x) => x.n <= T).length, shopHigh: sh.filter((x) => x.n <= T && tk(x.i) === "HAUTE").length, shopWeek: sh.filter((x) => x.n <= W).length
   });
   return `<button class="sumln"${r.go ? ` data-a="sumgo" data-id="${r.go}"` : ""}><span>${esc(LA(r.text))}</span>${r.go ? "›" : ""}</button>`;
@@ -4432,6 +4453,122 @@ function shareView(P) {
   if ($("#shx")) $("#shx").onclick = () => { location.hash = ""; location.reload(); };
 }
 
+/* ===================================================================
+   TONTINES : suivi des tours, cotisations et pot reçu (dîme sur le gain net seulement)
+   =================================================================== */
+const TFREQ = { 7: ["Hebdomadaire", "Weekly"], 15: ["Tous les 15 jours", "Every 15 days"], 30: ["Mensuelle", "Monthly"] };
+const tontList = () => S.to || [];
+const tontGet = (id) => tontList().find((x) => x.id === id);
+
+function tontinesHtml() {
+  const T = today();
+  const card = (t) => {
+    const s = Engine.tontineState(t, S, T), nx = s.next, mine = (s.tours[t.moi - 1] || {}).date;
+    return `<button class="gcard" data-a="ton" data-id="${t.id}"><div class="gtop"><b>${esc(t.nom)}</b><span>${s.paidN}/${s.N} ${L("tours", "rounds")}</span></div>
+      <div class="prt"><i style="width:${s.N ? Math.round(s.paidN / s.N * 100) : 0}%;background:var(--c1)"></i></div>
+      <small>${nx ? (nx.late ? `<span class="rd">${L("Cotisation en retard", "Contribution overdue")}</span> · ` : "") + L("Prochaine cotisation", "Next contribution") + " " + fdate(nx.date) : L("Cotisations à jour", "Contributions complete")}${mine ? " · " + L("Ton tour", "Your turn") + " " + fdate(mine) + (s.received ? " ✓" : "") : ""}</small></button>`;
+  };
+  return `<div class="sx"><span>${L("Tontines", "Tontines")}</span><button class="inl" style="margin:0" data-a="tonnew">+ ${L("Tontine", "Tontine")}</button></div>
+    ${tontList().map(card).join("") || `<p class="zfoot">${L("Aucune tontine. Ajoute-en une pour suivre les cotisations et ton tour de passage.", "No tontine yet. Add one to track contributions and your turn.")}</p>`}`;
+}
+
+function tontineSheet(id) {
+  const t = tontGet(id);
+  if (!t) return closeSheet();
+  const s = Engine.tontineState(t, S, today());
+  const rows = s.tours.map((x) => `<button class="mr" ${x.paid ? "" : `data-a="toncot" data-id="${t.id}:${x.n}"`}><span>${L("Tour", "Round")} ${x.n} · ${fdate(x.date)} · ${esc(x.who)}${x.mine ? " ★" : ""}</span><b class="${x.late ? "rd" : ""}">${x.paid ? "✓" : x.late ? L("En retard", "Overdue") : x.today ? L("Aujourd’hui", "Today") : L("À cotiser", "To pay")}</b></button>`).join("");
+  sheet(`<h3 class="st" style="padding:0 44px">${esc(t.nom)}</h3><p class="ss">${s.N} ${L("membres", "members")} · ${mdot(t.cotisation)} · ${LA(TFREQ[t.freq] || TFREQ[30])}</p>
+    <div class="mid"><div style="font-size:24px;font-weight:700">${mdot(s.pot)}</div><div class="cap2">${L("pot attendu à ton tour", "expected pot on your turn")}</div></div>
+    <div class="box"><div class="kv"><span>${L("Déjà cotisé", "Contributed so far")}</span><b>${mdot(s.stake)}</b></div><div class="kv"><span>${L("Pot reçu", "Pot received")}</span><b>${s.received ? "✓" : "—"}</b></div></div>
+    <p class="zfoot">${L("Dîme : 10 % du gain net seulement (pot moins tes cotisations déjà versées).", "Tithe: 10% of the net gain only (pot minus your contributions so far).")}</p>
+    <div class="hl">${L("Tours", "Rounds")}</div>${rows}
+    <div class="two"><button class="pb" data-a="tonrec" data-id="${t.id}"${s.received ? " disabled" : ""}>${L("Pot reçu", "Pot received")}</button>${s.next ? `<button class="pp" data-a="toncot" data-id="${t.id}:${s.next.n}">${L("Cotiser", "Contribute")}</button>` : ""}</div>
+    <button class="lk" data-a="tondel" data-id="${t.id}" style="color:var(--rd)">${L("Supprimer la tontine", "Delete tontine")}</button>`);
+  $("#sh").insertAdjacentHTML("afterbegin", `<div class="gtools"><button class="gtool" data-a="tonedit" data-id="${t.id}" aria-label="${L("Modifier", "Edit")}" title="${L("Modifier", "Edit")}"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div>`);
+}
+
+function tontineForm(id) {
+  const e = id ? tontGet(id) : null, o = e || { id: uid(), nom: "", cotisation: "", freq: 30, debut: today(), membres: "", moi: "" };
+  sheet(`<h3 class="st">${e ? L("Modifier la tontine", "Edit tontine") : L("Nouvelle tontine", "New tontine")}</h3><p class="ss">${L("Liste les membres dans l’ordre de passage, un par ligne, toi compris.", "List members in order of turn, one per line, yourself included.")}</p>
+    <div class="box"><div class="kv"><span>${L("Nom", "Name")}</span><input id="to_n" value="${esc(o.nom)}"></div>
+      <div class="kv"><span>${L("Cotisation", "Contribution")}</span><input id="to_c" type="number" inputmode="decimal" value="${o.cotisation}"></div>
+      <div class="kv"><span>${L("Fréquence", "Frequency")}</span><select id="to_f">${Object.keys(TFREQ).map((k) => `<option value="${k}" ${+o.freq === +k ? "selected" : ""}>${LA(TFREQ[k])}</option>`).join("")}</select></div>
+      <div class="kv"><span>${L("Premier tour", "First round")}</span><input id="to_d" type="date" value="${o.debut}"></div>
+      <div class="kv"><span>${L("Mon tour (n°)", "My turn (no.)")}</span><input id="to_m" type="number" inputmode="numeric" value="${o.moi}"></div>
+      <textarea id="to_l" rows="5" placeholder="${L("Moi\nAwa\nKofi", "Me\nAwa\nKofi")}" style="width:100%;background:transparent;border:0;color:inherit;font:inherit;padding:12px 14px;resize:none;box-sizing:border-box">${esc(o.membres.split("|").join("\n"))}</textarea></div>
+    <div class="two"><button class="pb" data-a="${e ? "ton" : "close"}" data-id="${o.id}">${L("Annuler", "Cancel")}</button><button class="pp" id="ok">${L("Enregistrer", "Save")}</button></div>`);
+  $("#ok").onclick = () => {
+    const names = $("#to_l").value.split("\n").map((x) => x.trim()).filter(Boolean), nom = $("#to_n").value.trim(), c = parseFloat($("#to_c").value) || 0, moi = parseInt($("#to_m").value, 10) || 0;
+    if (!nom) return toast(L("Nom requis", "Name required"));
+    if (!(c > 0)) return toast(L("Cotisation requise", "Contribution required"));
+    if (names.length < 2) return toast(L("Au moins 2 membres", "At least 2 members"));
+    if (moi < 1 || moi > names.length) return toast(L("Ton tour doit être entre 1 et ", "Your turn must be between 1 and ") + names.length);
+    const t = { ...o, nom, cotisation: c, freq: +$("#to_f").value, debut: $("#to_d").value || today(), membres: names.join("|"), moi, creeLe: o.creeLe || rcNow() };
+    S.to = tontList().filter((x) => x.id !== t.id).concat([t]);
+    render();
+    sync("saveTontine", t);
+    toast(L("Tontine enregistrée", "Tontine saved"));
+    tontineSheet(t.id);
+  };
+}
+
+function tonCot(key) {
+  const [id, ns] = key.split(":"), n = +ns, t = tontGet(id);
+  if (!t) return closeSheet();
+  sheet(`<h3 class="st">${L("Cotisation", "Contribution")}</h3><p class="ss">${esc(t.nom)} · ${L("tour", "round")} ${n}</p>
+    <div class="amtin"><input id="v_m" type="number" inputmode="decimal" value="${t.cotisation}"><em>${esc(S.set.devise)}</em></div>
+    <div class="box"><div class="kv"><span>${L("Compte", "Account")}</span><select id="v_c">${S.acc.map((a) => `<option value="${a.id}" ${a.id === defAcc() ? "selected" : ""}>${esc(a.nom)}</option>`).join("")}</select></div>
+      <div class="kv"><span>Date</span><input id="v_d" type="date" value="${today()}"></div></div>
+    <div class="two"><button class="pb" data-a="ton" data-id="${id}">${L("Annuler", "Cancel")}</button><button class="pp" id="ok">${L("Cotiser", "Contribute")}</button></div>`);
+  $("#ok").onclick = () => {
+    const m = parseFloat($("#v_m").value) || 0;
+    if (!(m > 0)) return toast(L("Montant requis", "Amount required"));
+    const x = { id: "tc_" + id + "_" + n, type: "DEP", libelle: t.nom + " · " + L("tour", "round") + " " + n, montant: m, categorie: "AUTRE", source: "Tontine", compte: $("#v_c").value, date: $("#v_d").value || today(), moyen: "", note: "Tontine", creeLe: rcNow() };
+    if (!guardOp((D2) => D2.exp.push(x))) return;
+    S.exp.push(x);
+    render();
+    sync("saveExpense", x);
+    toast(L("Cotisation enregistrée", "Contribution saved"));
+    tontineSheet(id);
+  };
+}
+
+function tonRec(id) {
+  const t = tontGet(id);
+  if (!t) return closeSheet();
+  const s = Engine.tontineState(t, S, today());
+  sheet(`<h3 class="st">${L("Pot reçu", "Pot received")}</h3><p class="ss">${esc(t.nom)} · ${L("montant réellement reçu", "amount actually received")}</p>
+    <div class="amtin"><input id="v_m" type="number" inputmode="decimal" value="${s.pot}"><em>${esc(S.set.devise)}</em></div>
+    <div class="box"><div class="kv"><span>${L("Compte", "Account")}</span><select id="v_c">${S.acc.map((a) => `<option value="${a.id}" ${a.id === defAcc() ? "selected" : ""}>${esc(a.nom)}</option>`).join("")}</select></div>
+      <div class="kv"><span>Date</span><input id="v_d" type="date" value="${today()}"></div></div>
+    <div id="tr"></div>
+    <div class="two"><button class="pb" data-a="ton" data-id="${id}">${L("Annuler", "Cancel")}</button><button class="pp" id="ok">${L("Enregistrer", "Save")}</button></div>`);
+  const calc = () => Engine.tontineReceipt(S, parseFloat($("#v_m").value) || 0, s.stake);
+  const upd = () => { const r = calc(); $("#tr").innerHTML = `<div class="box soft"><div class="kv"><span>${L("Tes cotisations rendues", "Your contributions returned")}</span><b>${mdot(r.stake)}</b></div><div class="kv"><span>${L("Gain net", "Net gain")}</span><b>${mdot(r.gain)}</b></div><div class="kv"><span>${L("Dîme à verser (10 %)", "Tithe due (10%)")}</span><b>${mdot(r.dime)}</b></div></div>`; };
+  $("#v_m").oninput = upd;
+  upd();
+  $("#ok").onclick = () => {
+    const r = calc(), base = { type: "REV", libelle: "", categorie: "AUTRE", compte: $("#v_c").value, date: $("#v_d").value || today(), moyen: "", note: "Tontine", creeLe: rcNow() }, xs = [];
+    if (r.stake > 0) xs.push({ ...base, id: "tp_" + id + "_a", libelle: t.nom + " · " + L("mise rendue", "stake returned"), montant: r.stake, source: "Tontine" });
+    if (r.gain > 0) xs.push({ ...base, id: "tp_" + id + "_g", libelle: t.nom + " · " + L("gain net", "net gain"), montant: r.gain, source: "Gain tontine" });
+    if (!xs.length) return toast(L("Montant requis", "Amount required"));
+    if (!guardOp((D2) => xs.forEach((x) => D2.exp.push(x)))) return;
+    xs.forEach((x) => { S.exp.push(x); sync("saveExpense", x); });
+    render();
+    toast(L("Pot enregistré", "Pot saved") + (r.dime > 0 ? " · " + L("dîme", "tithe") + " " + mdot(r.dime) : ""));
+    tontineSheet(id);
+  };
+}
+
+function tonDel(id) {
+  if (!confirm(L("Supprimer cette tontine ? Les opérations déjà enregistrées restent dans tes dépenses et revenus.", "Delete this tontine? Operations already recorded stay in your expenses and income."))) return;
+  S.to = tontList().filter((x) => x.id !== id);
+  closeSheet();
+  render();
+  sync("setDeleted", "to", id, true);
+  toast(L("Tontine supprimée", "Tontine deleted"));
+}
+
 const STS_WHY = {
   dime: ["10 % de tes revenus du mois, jamais touch\xE9e", "10% of this month\u2019s income, never touched"],
   dettes: ["\xC9ch\xE9ances dues, ou ton allocation si elle est plus haute", "Due payments, or your allocation if higher"],
@@ -4561,7 +4698,8 @@ function goalsHtml() {
   return `<div class="sx"><span>${L("Objectifs", "Goals")}</span><button class="inl" style="margin:0" data-a="goalnew">+ ${L("Objectif", "Goal")}</button></div>
     ${all.map(card).join("")}
     <button class="bnr" data-a="gate">${L("Puis-je l\u2019acheter ?", "Can I buy it?")} \u2192</button>
-    ${S.go.length > 1 ? DRAGHINT() : ""}`;
+    ${S.go.length > 1 ? DRAGHINT() : ""}
+    ${tontinesHtml()}`;
 }
 
 function goalSheet(id) {
@@ -5301,12 +5439,15 @@ function render() {
 // === DETTES : DÉTAIL ET FORMULAIRES ===
 
 function detail(id) {
+  detail0(id);
+  $("#sh").insertAdjacentHTML("afterbegin", `<div class="gtools">${SHBTN("d:" + id)}</div>`);
+}
+function detail0(id) {
   const i = itemOf(id), s = st(i), u = due(i), e = endEst(i), w = W(i), h = sorted().filter((t) => t.itemId === id).slice(0, 4);
-  sheet(`<div style="text-align:center">${av(i, 64)}</div><h3 class="st" style="margin-top:10px">${esc(i.nom)}</h3><p class="ss">${isC(i) ? "On me doit" : "Je dois"} \xB7 ${esc(i.contact || "\u2014")} \xB7 ${i.mensualite > 0 ? money(i.mensualite) + " le " + i.jourEcheance + " du mois" : "Paiement libre"}</p>
+  sheet(`<div style="display:flex;justify-content:center">${av(i, 64)}</div><h3 class="st" style="margin-top:10px">${esc(i.nom)}</h3><p class="ss">${isC(i) ? "On me doit" : "Je dois"} \xB7 ${esc(i.contact || "\u2014")} \xB7 ${i.mensualite > 0 ? money(i.mensualite) + " le " + i.jourEcheance + " du mois" : "Paiement libre"}</p>
   <div class="mid">${big(s.solde ? 0 : s.reste)}<div class="cap2">${s.solde ? "Sold\xE9e" : (isC(i) ? "attendu" : "restant") + " \xB7 " + Math.round(s.p) + "% " + w.done}</div><div class="bar"><i style="width:${s.p}%"></i></div></div>
   <div class="box"><div class="kv"><span>${w.init}</span><b>${money(i.montant)}</b></div><div class="kv"><span>${w.paid}</span><b>${money(s.done)}</b></div><div class="kv"><span>Priorit\xE9</span><b>${PRL[tk(i)] || "Normale"}</b></div></div>
   ${u || e || i.notes ? `<div class="box soft">${u ? `<div class="kv"><span>Prochaine \xE9ch\xE9ance</span><b>${dueTxt(u)}<br><small>${fdate(u.ds)} \xB7 ${money(u.amount)}</small></b></div>` : ""}${e ? `<div class="kv"><span>${i.mensualite > 0 ? "Fin estim\xE9e" : "Date limite"}</span><b>${e}</b></div>` : ""}${i.notes ? `<div class="kv"><span>Notes</span><b>${esc(i.notes)}</b></div>` : ""}</div>` : ""}
-  <button class="inl" data-a="share" data-id="d:${id}">${L("Partager", "Share")} →</button>
   ${!s.solde && !isC(i) ? `<button class="inl" data-a="simdebt" data-id="${id}">${L("Et si je paie plus ?", "What if I pay more?")} →</button>` : ""}
   ${h.length ? `<div class="hl">Derniers paiements</div>` + h.map((t) => `<button class="mr" data-a="tx" data-id="${t.id}"><span>${fdate(t.date)}${t.moyen ? " \xB7 " + ml(t.moyen) : ""}${t.note ? " \xB7 " + esc(t.note) : ""}</span><b>${money(t.montant)}</b></button>`).join("") : ""}
   ${s.solde ? `<div class="three"><button class="pb" data-a="edit" data-id="${id}">Modifier</button><button class="pb" data-a="reopen" data-id="${id}">R\xE9tablir</button><button class="pb rd" data-a="del" data-id="${id}">Supprimer</button></div>` : `<div class="two"><button class="pb" data-a="edit" data-id="${id}">Modifier</button><button class="pp" data-a="pay" data-id="${id}" data-amt="${u ? u.amount : ""}">${w.pay}</button></div><button class="lk" data-a="del" data-id="${id}">Supprimer</button>`}`);
@@ -5698,6 +5839,12 @@ document.addEventListener("click", (e) => {
   else if (a === "advgo") advGo(id);
   else if (a === "sumgo") { S.tab = id; render(); scrollTo(0, 0); }
   else if (a === "share") shareSheet(id);
+  else if (a === "ton") tontineSheet(id);
+  else if (a === "tonnew") tontineForm();
+  else if (a === "tonedit") tontineForm(id);
+  else if (a === "toncot") tonCot(id);
+  else if (a === "tonrec") tonRec(id);
+  else if (a === "tondel") tonDel(id);
   else if (a === "health") healthSheet();
   else if (a === "simdebt") simDebt(id);
   else if (a === "simcash") simCash();
@@ -5814,6 +5961,7 @@ async function load() {
     S.al = (S.al || []).map(normAl);
     S.rc = (S.rc || []).map(normRc);
     S.go = S.go || [];
+    S.to = S.to || [];
     S.loaded = 1;
     render();
   } catch (e) {
