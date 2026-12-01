@@ -2507,7 +2507,7 @@ html[data-theme=dark] .verd.warn {
 body.srting{overscroll-behavior:none;cursor:grabbing}
 .sumln{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;margin:10px 0 0;padding:11px 14px;background:var(--hc);color:var(--ink);border-radius:12px;font-size:13px;text-align:left}
 .sumln span{flex:1}
-.qrb{background:#fff;padding:10px;border-radius:12px;width:260px;margin:8px auto}.qrb svg{display:block;width:100%;height:auto}
+.qrb{background:#fff;padding:12px;border-radius:12px;width:fit-content;max-width:100%;margin:8px auto}.qrb svg{display:block}
 .shr #fab{display:none}.shv{padding:28px 20px;max-width:520px;margin:0 auto}.shv small{font-size:12px;color:var(--mu)}.shv h2{font-size:20px;margin:4px 0 14px}
 .st.gst{padding:0 112px}
 .sk{background:var(--soft);border-radius:8px;animation:skp 1.2s ease-in-out infinite}@keyframes skp{50%{opacity:.45}}
@@ -4305,7 +4305,7 @@ function sumLine() {
 /* ===================================================================
    QR CODE (versions 1 à 14, correction L, octets) : sans bibliothèque, fonctionne hors ligne
    =================================================================== */
-function qrSvg(text) {
+function qrSvg(text, maxPx) {
   const d = new TextEncoder().encode(text), n = d.length;
   const T = [0, [26, 7, 1], [44, 10, 1], [70, 15, 1], [100, 20, 1], [134, 26, 1], [172, 18, 2], [196, 20, 2], [242, 24, 2], [292, 30, 2], [346, 18, 4], [404, 20, 4], [466, 24, 4], [532, 26, 4], [581, 30, 4]];
   let v = 1;
@@ -4400,7 +4400,8 @@ function qrSvg(text) {
   });
   let path = "";
   for (let y = 0; y < sz; y++) for (let x = 0; x < sz; x++) if (best[y][x]) path += `M${x + 4} ${y + 4}h1v1h-1z`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${sz + 8} ${sz + 8}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
+  const px = Math.max(2, Math.floor((maxPx || 280) / (sz + 8))) * (sz + 8);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 ${sz + 8} ${sz + 8}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
 }
 
 /* ===================================================================
@@ -4622,7 +4623,8 @@ function shareSheet(key) {
 }
 
 function shareLiveSheet(rec) {
-  const url = location.origin + location.pathname + "#l=" + rec.id + "." + b64e(CFG().url), qr = qrSvg(url);
+  const mu = /^https:\/\/script\.google\.com\/macros\/s\/([\w-]+)\/exec$/.exec(CFG().url);
+  const url = location.origin + location.pathname + "#l=" + rec.id + "." + (mu ? mu[1] : b64e(CFG().url)), qr = qrSvg(url);
   sheet(`<h3 class="st">${L("Lien en direct", "Live link")}</h3>
     <p class="ss">${L("Se met à jour tout seul : le destinataire n’a rien à redemander.", "Updates by itself: the recipient never has to ask again.")}</p>
     ${qr ? `<div class="qrb">${qr}</div>` : ""}
@@ -4671,7 +4673,7 @@ async function liveView(id, u) {
   S.set.lang = /^en/i.test(navigator.language || "") ? "en" : "fr";
   applyTheme();
   let url, last = "";
-  try { url = b64d(u); } catch (e) { return liveMsg(L("Lien invalide.", "Invalid link.")); }
+  try { url = /^Imh0/.test(u) ? b64d(u) : "https://script.google.com/macros/s/" + u + "/exec"; } catch (e) { return liveMsg(L("Lien invalide.", "Invalid link.")); }
   try { [new URL(url).origin, "https://script.googleusercontent.com"].forEach((h) => { const l = document.createElement("link"); l.rel = "preconnect"; l.href = h; document.head.appendChild(l); }); } catch (e) {}
   const key = "dg_live_" + id;
   let cached = null;
