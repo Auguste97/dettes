@@ -3106,6 +3106,9 @@ var Engine = (function () {
     else if (num(p.dimeRemaining) > 0) A.push({ key: 'dime', prio: 2, amount: num(p.dimeRemaining), go: { a: 'zbb' },
       title: ['Verser la dîme', 'Pay the tithe'], cta: ['Plan', 'Plan'],
       why: ['Il reste ' + fmt(p.dimeRemaining) + ' de dîme à verser ce mois-ci : elle est inviolable et passe avant tout.', fmt(p.dimeRemaining) + ' of tithe is still due this month: it is inviolable and comes first.'] });
+    if (p.msg) A.push({ key: 'msg', prio: 2.5, amount: 0, go: { a: 'debt', id: p.msg.id },
+      title: ['Un message t’attend', 'A message is waiting'], cta: ['Lire', 'Read'],
+      why: [p.msg.nom + ' t’a écrit à propos de « ' + p.msg.ref + ' ». À toi de décider quoi enregistrer.', p.msg.nom + ' wrote to you about “' + p.msg.ref + '”. You decide what to record.'] });
     if (lateD) A.push({ key: 'late', prio: 3, amount: num(lateD.amount), go: { a: 'debt', id: lateD.id },
       title: ['Régler ' + lateD.nom, 'Pay ' + lateD.nom], cta: ['Voir', 'View'],
       why: [lateD.nom + ' a ' + lateD.days + ' j de retard (' + fmt(lateD.amount) + '). Les dettes passent avant l’épargne : objectif zéro dette.', lateD.nom + ' is ' + lateD.days + ' d overdue (' + fmt(lateD.amount) + '). Debts come before savings: zero-debt goal.'] });
@@ -3331,7 +3334,7 @@ async function api(fn, ...a) {
 
 function cacheSave() {
   try {
-    localStorage.setItem("dg_cache", JSON.stringify({ items: S.items, tx: S.tx, set: S.set, exp: S.exp, tr: S.tr, al: S.al, rc: S.rc, go: S.go, shop: S.shop, acc: S.acc, to: S.to, sh: S.sh }));
+    localStorage.setItem("dg_cache", JSON.stringify({ items: S.items, tx: S.tx, set: S.set, exp: S.exp, tr: S.tr, al: S.al, rc: S.rc, go: S.go, shop: S.shop, acc: S.acc, to: S.to, sh: S.sh, ms: S.ms }));
   } catch (e) {
   }
 }
@@ -4177,7 +4180,7 @@ function advCtx() {
   }
   const goals = [Engine.fundGoal(S)].concat(S.go.filter((g) => !(g.achete === true || g.achete === "true")));
   const goalsLate = goals.filter((g) => Engine.goalProgress(S, g, T).late).map((g) => ({ nom: g.nom }));
-  return { unallocated: sum(Engine.unallocated(S), (x) => x.left), dimeRemaining: dime.remaining, lateDebts, soonDebts, tension, pendingN: Engine.pendingRecurring(S, T).length, goalsLate, fdate };
+  return { unallocated: sum(Engine.unallocated(S), (x) => x.left), dimeRemaining: dime.remaining, lateDebts, soonDebts, tension, pendingN: Engine.pendingRecurring(S, T).length, goalsLate, fdate, msg: firstMsg() };
 }
 
 function healthData() {
@@ -4443,7 +4446,7 @@ function shareView(P, live) {
   let title, sub, rows, prog;
   if (P.t === "d") {
     title = L(`Ton suivi avec ${who}`, `Your follow-up with ${who}`);
-    sub = P.c ? L(`${Who} te remercie pour ta confiance. Voici où vous en êtes.`, `${Who} thanks you for your trust. Here is where you both stand.`)
+    sub = P.c ? L(`Voici où vous en êtes, à ton rythme. Tu peux écrire à ${who} à tout moment.`, `Here is where you both stand, at your own pace. You can write to ${who} at any time.`)
       : L(`${Who} te remercie pour ta patience. Voici où vous en êtes.`, `${Who} thanks you for your patience. Here is where you both stand.`);
     prog = pct >= 100 ? L("C’est réglé, merci !", "All settled, thank you!") : L(`${pct} % du chemin parcouru`, `${pct}% of the way there`);
     rows = kv(L("À propos", "About"), esc(P.n)) + kv(L("Montant convenu", "Agreed amount"), m(P.a)) + kv(L("Déjà réglé", "Settled so far"), m(P.p)) + kv(L("Encore à venir", "Still to come"), m(left)) +
@@ -4458,12 +4461,17 @@ function shareView(P, live) {
   const foot = live === "stale" ? upd + " · " + L("actualisation en cours…", "refreshing…")
     : live ? upd + " · " + L("se met à jour automatiquement.", "updates automatically.")
     : L("Instantané du", "Snapshot of") + " " + fdate(P.u) + " · " + L("lecture seule. Demande un lien à jour si besoin.", "read-only. Ask for a fresh link if needed.");
+  let sent = "";
+  try { sent = LIVE && localStorage.getItem("dg_msg_" + LIVE.id) || ""; } catch (e) {}
+  const cta = P.t === "d" && LIVE && LIVE.url ? `<button class="pb" id="mvo" style="width:100%;margin-top:4px;font-size:14px;padding-left:10px;padding-right:10px;white-space:nowrap">${P.c ? L("Rembourser ou régler…", "Repay or settle…") : L("Réclamer le reste ou autre chose…", "Claim the rest or something else…")}</button>${sent ? `<p class="zfoot">${L("Dernier message envoyé le", "Last message sent on")} ${fdate(sent)}</p>` : ""}` : "";
   $("#app").innerHTML = `<div class="shv"><small>${L("Suivi partagé", "Shared tracker")}</small><h2>${title}</h2><p class="ss" style="text-align:left;margin:-6px 0 14px">${sub}</p>
     <div class="pcard"><div style="font-size:24px;font-weight:700">${dot(P.p)} <span style="font-size:14px;opacity:.6">/ ${m(P.a)}</span></div><div class="prt"><i style="width:${pct}%;background:var(--c1)"></i></div><div class="psub">${prog}</div></div>
     <div class="box">${rows}</div>
     <p class="zfoot">${foot}</p>
+    ${cta}
     ${CFG() ? `<button class="pb" id="shx" style="width:100%">${L("Ouvrir mon app", "Open my app")}</button>` : ""}</div>`;
   if ($("#shx")) $("#shx").onclick = () => { location.hash = ""; location.reload(); };
+  if ($("#mvo")) $("#mvo").onclick = () => msgSheet(P);
 }
 
 /* ===================================================================
@@ -4642,8 +4650,9 @@ function shareLiveSheet(rec) {
   };
 }
 
-function liveFetch(url, id) {
-  const q = url + (url.includes("?") ? "&" : "?") + "s=" + encodeURIComponent(id);
+let LIVE = null;
+function liveFetch(url, id, extra) {
+  const q = url + (url.includes("?") ? "&" : "?") + "s=" + encodeURIComponent(id) + (extra || "");
   const viaJsonp = () => new Promise((ok, ko) => {
     const cb = "lv" + Math.random().toString(36).slice(2), sc = document.createElement("script");
     const done = () => { clearTimeout(t); sc.remove(); delete window[cb]; };
@@ -4670,10 +4679,11 @@ function liveWait(msg) {
 async function liveView(id, u) {
   document.body.classList.add("shr");
   S.tab = "share";
+  LIVE = { id, url: null };
   S.set.lang = /^en/i.test(navigator.language || "") ? "en" : "fr";
   applyTheme();
   let url, last = "";
-  try { url = /^Imh0/.test(u) ? b64d(u) : "https://script.google.com/macros/s/" + u + "/exec"; } catch (e) { return liveMsg(L("Lien invalide.", "Invalid link.")); }
+  try { url = /^Imh0/.test(u) ? b64d(u) : "https://script.google.com/macros/s/" + u + "/exec"; LIVE.url = url; } catch (e) { return liveMsg(L("Lien invalide.", "Invalid link.")); }
   try { [new URL(url).origin, "https://script.googleusercontent.com"].forEach((h) => { const l = document.createElement("link"); l.rel = "preconnect"; l.href = h; document.head.appendChild(l); }); } catch (e) {}
   const key = "dg_live_" + id;
   let cached = null;
@@ -4703,6 +4713,58 @@ async function liveView(id, u) {
   };
   await pull();
   setInterval(() => { if (!document.hidden) pull(); }, 60000);
+}
+
+/* ===================================================================
+   MESSAGES DU DESTINATAIRE : une déclaration, jamais une opération automatique.
+   Le destinataire écrit (montant libre ou totalité + note) ; tu valides ensuite toi-même.
+   =================================================================== */
+const noLrm = (t) => String(t || "").replace(/^\u200E/, "");
+const msgItem = (m) => { const sh = (S.sh || []).find((x) => x.id === m.shareId); return sh && sh.ref.startsWith("d:") ? itemOf(sh.ref.slice(2)) : null; };
+const msgsFor = (itemId) => (S.ms || []).filter((m) => !m.traite && (msgItem(m) || {}).id === itemId);
+function firstMsg() {
+  const m = (S.ms || []).filter((x) => !x.traite).find((x) => msgItem(x));
+  return m ? { id: msgItem(m).id, nom: noLrm(m.nom) || msgItem(m).nom, ref: msgItem(m).nom } : null;
+}
+function msgCard(m, i) {
+  const amt = m.total ? st(i).reste : m.montant, who = esc(noLrm(m.nom) || i.nom), what = m.total ? L(`la totalité (${mdot(amt)})`, `everything (${mdot(amt)})`) : mdot(amt);
+  const head = m.kind === "claim" ? L(`${who} souhaite recevoir ${what}`, `${who} would like to receive ${what}`) : L(`${who} indique avoir réglé ${what}`, `${who} says they settled ${what}`);
+  return `<div class="box soft" style="padding:12px 14px;margin-bottom:10px"><div style="font-size:14px;font-weight:600">${head}</div>
+    ${m.note ? `<p class="zfoot" style="text-align:left;margin:6px 0 0">« ${esc(noLrm(m.note))} »</p>` : ""}
+    <div class="two" style="margin-top:10px"><button class="pb" data-a="msgread" data-id="${m.id}">${L("Ignorer", "Dismiss")}</button><button class="pp" data-a="msgdo" data-id="${m.id}">${m.kind === "claim" ? L("Régler", "Pay") : L("Enregistrer", "Record")}</button></div></div>`;
+}
+function msgDone(m) { m.traite = true; sync("saveMessage", { id: m.id, traite: true }); }
+function msgSheet(P) {
+  const m = (v) => dot(v) + "\xA0" + S.set.devise, left = Math.max(0, P.a - P.p), pay = !!P.c, who = P.f ? esc(P.f) : L("ton contact", "your contact");
+  let all = left > 0;
+  sheet(`<h3 class="st">${pay ? L("Rembourser ou régler", "Repay or settle") : L("Réclamer le reste ou autre chose", "Claim the rest or something else")}</h3>
+    <p class="ss">${pay ? L(`Dis à ${who} ce que tu as réglé. Aucun paiement n’est fait ici : c’est un simple message.`, `Tell ${who} what you settled. No payment is made here: it is just a message.`) : L(`Écris à ${who} ce que tu souhaites recevoir. Aucun paiement n’est fait ici : c’est un simple message.`, `Write to ${who} about what you would like to receive. No payment is made here: it is just a message.`)}</p>
+    <div class="chips">${left > 0 ? `<button class="chip on" id="mt">${L("Totalité", "Everything")} · ${m(left)}</button>` : ""}<button class="chip ${left > 0 ? "" : "on"}" id="mf">${L("Autre montant", "Other amount")}</button></div>
+    <div class="amtin" id="amw" style="display:${all ? "none" : "block"}"><input id="mv_a" type="number" inputmode="decimal" placeholder="0"><em>${esc(S.set.devise)}</em></div>
+    <div class="box"><div class="kv"><span>${L("Ton prénom", "Your name")}</span><input id="mv_w" maxlength="40"></div>
+      <textarea id="mv_n" rows="3" maxlength="300" placeholder="${L("Note (facultatif)", "Note (optional)")}" style="width:100%;background:transparent;border:0;color:inherit;font:inherit;padding:12px 14px;resize:none;box-sizing:border-box"></textarea></div>
+    <div class="two"><button class="pb" data-a="close">${L("Annuler", "Cancel")}</button><button class="pp" id="mv_ok">${L("Envoyer", "Send")}</button></div>`);
+  const mode = (x) => { all = x; $("#amw").style.display = x ? "none" : "block"; if ($("#mt")) $("#mt").classList.toggle("on", x); $("#mf").classList.toggle("on", !x); };
+  if ($("#mt")) $("#mt").onclick = () => mode(true);
+  $("#mf").onclick = () => mode(false);
+  $("#mv_ok").onclick = async () => {
+    const amt = all ? left : parseFloat($("#mv_a").value) || 0;
+    if (!(amt > 0)) return toast(L("Montant requis", "Amount required"));
+    $("#mv_ok").disabled = true;
+    const extra = "&k=" + (pay ? "pay" : "claim") + "&a=" + amt + "&t=" + (all ? 1 : 0) + "&n=" + encodeURIComponent($("#mv_n").value.slice(0, 300)) + "&w=" + encodeURIComponent($("#mv_w").value.slice(0, 40));
+    let r = null;
+    try { r = await liveFetch(LIVE.url, LIVE.id, extra); } catch (e) { r = null; }
+    if (r && r.ok) {
+      try { localStorage.setItem("dg_msg_" + LIVE.id, today()); } catch (e) {}
+      closeSheet();
+      shareView(P, true);
+      toast(L("Message envoyé", "Message sent"));
+    } else {
+      $("#mv_ok").disabled = false;
+      const e = r && r.error;
+      toast(e === "wait" ? L("Patiente un instant avant un nouveau message", "Please wait a moment before another message") : e === "limit" ? L("Trop de messages en attente", "Too many pending messages") : e === "revoked" ? L("Ce partage n’est plus actif", "This share is no longer active") : L("Envoi impossible, réessaie", "Could not send, try again"));
+    }
+  };
 }
 
 const STS_WHY = {
@@ -5577,6 +5639,8 @@ function render() {
 function detail(id) {
   detail0(id);
   $("#sh").insertAdjacentHTML("afterbegin", `<div class="gtools">${SHBTN("d:" + id)}</div>`);
+  const ms = msgsFor(id);
+  if (ms.length && $("#sh .box")) $("#sh .box").insertAdjacentHTML("beforebegin", ms.map((m) => msgCard(m, itemOf(id))).join(""));
 }
 function detail0(id) {
   const i = itemOf(id), s = st(i), u = due(i), e = endEst(i), w = W(i), h = sorted().filter((t) => t.itemId === id).slice(0, 4);
@@ -5981,6 +6045,8 @@ document.addEventListener("click", (e) => {
   else if (a === "toncot") tonCot(id);
   else if (a === "tonrec") tonRec(id);
   else if (a === "tondel") tonDel(id);
+  else if (a === "msgread") { const m = S.ms.find((x) => x.id === id); if (m) { msgDone(m); const i = msgItem(m); render(); i ? detail(i.id) : closeSheet(); } }
+  else if (a === "msgdo") { const m = S.ms.find((x) => x.id === id), i = m && msgItem(m); if (m && i) { msgDone(m); payForm(i.id, m.total ? st(i).reste : m.montant); } }
   else if (a === "health") healthSheet();
   else if (a === "simdebt") simDebt(id);
   else if (a === "simcash") simCash();
@@ -6099,6 +6165,7 @@ async function load() {
     S.go = S.go || [];
     S.to = S.to || [];
     S.sh = S.sh || [];
+    S.ms = S.ms || [];
     shareSoon();
     S.loaded = 1;
     render();
