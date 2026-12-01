@@ -2510,6 +2510,7 @@ body.srting{overscroll-behavior:none;cursor:grabbing}
 .qrb{background:#fff;padding:10px;border-radius:12px;width:260px;margin:8px auto}.qrb svg{display:block;width:100%;height:auto}
 .shr #fab{display:none}.shv{padding:28px 20px;max-width:520px;margin:0 auto}.shv small{font-size:12px;color:var(--mu)}.shv h2{font-size:20px;margin:4px 0 14px}
 .st.gst{padding:0 112px}
+.sk{background:var(--soft);border-radius:8px;animation:skp 1.2s ease-in-out infinite}@keyframes skp{50%{opacity:.45}}
 </style>
 </head>
 <body><div id="app"></div><div id="fab"></div><div id="ov"></div><div id="sh"></div><div id="toast"></div>
@@ -4436,20 +4437,30 @@ function shareView(P, live) {
   S.set.lang = P.l; S.set.devise = P.d || "FCFA"; S.tab = "share";
   document.body.classList.add("shr"); applyTheme();
   const m = (v) => dot(v) + "\xA0" + S.set.devise, pct = P.a > 0 ? Math.min(100, Math.round(P.p / P.a * 100)) : 0, left = Math.max(0, P.a - P.p);
-  const who = P.f ? esc(P.f) : L("ton contact", "your contact"), kv = (a, b) => `<div class="kv"><span>${a}</span><b>${b}</b></div>`;
-  let title, rows;
+  const who = P.f ? esc(P.f) : L("ton contact", "your contact"), Who = P.f ? esc(P.f) : L("Ton contact", "Your contact");
+  const kv = (a, b) => `<div class="kv"><span>${a}</span><b>${b}</b></div>`;
+  let title, sub, rows, prog;
   if (P.t === "d") {
-    title = P.c ? L(`Ce que tu dois à ${who}`, `What you owe ${who}`) : L(`Ce que ${who} te doit`, `What ${who} owes you`);
-    rows = kv(L("Référence", "Reference"), esc(P.n)) + kv(L("Total", "Total"), m(P.a)) + kv(P.c ? L("Déjà remboursé", "Already repaid") : L("Déjà reçu", "Already received"), m(P.p)) + kv(L("Reste", "Left"), m(left)) +
-      (P.e ? kv(L("Prochaine échéance", "Next due date"), `${fdate(P.e[0])} · ${m(P.e[1])}`) : "") + (P.h || []).map((x) => kv(L("Paiement du", "Payment on") + " " + fdate(x[0]), m(x[1]))).join("");
+    title = L(`Ton suivi avec ${who}`, `Your follow-up with ${who}`);
+    sub = P.c ? L(`${Who} te remercie pour ta confiance. Voici où vous en êtes.`, `${Who} thanks you for your trust. Here is where you both stand.`)
+      : L(`${Who} te remercie pour ta patience. Voici où vous en êtes.`, `${Who} thanks you for your patience. Here is where you both stand.`);
+    prog = pct >= 100 ? L("C’est réglé, merci !", "All settled, thank you!") : L(`${pct} % du chemin parcouru`, `${pct}% of the way there`);
+    rows = kv(L("À propos", "About"), esc(P.n)) + kv(L("Montant convenu", "Agreed amount"), m(P.a)) + kv(L("Déjà réglé", "Settled so far"), m(P.p)) + kv(L("Encore à venir", "Still to come"), m(left)) +
+      (P.e ? kv(L("Prochain rendez-vous", "Next date"), `${fdate(P.e[0])} · ${m(P.e[1])}`) : "") + (P.h || []).map((x) => kv(L("Versement du", "Payment on") + " " + fdate(x[0]), m(x[1]))).join("");
   } else {
     title = esc(P.n);
-    rows = kv(L("Objectif", "Target"), m(P.a)) + kv(L("Épargné", "Saved"), m(P.p)) + kv(L("Reste", "Left"), m(left)) + (P.e ? kv(L("Date cible", "Target date"), fdate(P.e)) : "");
+    sub = L(`${Who} partage cet objectif avec toi. Voici où il en est.`, `${Who} is sharing this goal with you. Here is how it is going.`);
+    prog = pct >= 100 ? L("Objectif atteint, bravo !", "Goal reached, congratulations!") : L(`${pct} % du chemin parcouru`, `${pct}% of the way there`);
+    rows = kv(L("Objectif", "Target"), m(P.a)) + kv(L("Déjà épargné", "Saved so far"), m(P.p)) + kv(L("Encore à rassembler", "Still to gather"), m(left)) + (P.e ? kv(L("Date visée", "Target date"), fdate(P.e)) : "");
   }
-  $("#app").innerHTML = `<div class="shv"><small>${L("Suivi partagé", "Shared tracker")}</small><h2>${title}</h2>
-    <div class="pcard"><div style="font-size:24px;font-weight:700">${dot(P.p)} <span style="font-size:14px;opacity:.6">/ ${m(P.a)}</span></div><div class="prt"><i style="width:${pct}%;background:var(--c1)"></i></div><div class="psub">${pct} %</div></div>
+  const upd = L("Mis à jour le", "Updated on") + " " + fdate(P.u);
+  const foot = live === "stale" ? upd + " · " + L("actualisation en cours…", "refreshing…")
+    : live ? upd + " · " + L("se met à jour automatiquement.", "updates automatically.")
+    : L("Instantané du", "Snapshot of") + " " + fdate(P.u) + " · " + L("lecture seule. Demande un lien à jour si besoin.", "read-only. Ask for a fresh link if needed.");
+  $("#app").innerHTML = `<div class="shv"><small>${L("Suivi partagé", "Shared tracker")}</small><h2>${title}</h2><p class="ss" style="text-align:left;margin:-6px 0 14px">${sub}</p>
+    <div class="pcard"><div style="font-size:24px;font-weight:700">${dot(P.p)} <span style="font-size:14px;opacity:.6">/ ${m(P.a)}</span></div><div class="prt"><i style="width:${pct}%;background:var(--c1)"></i></div><div class="psub">${prog}</div></div>
     <div class="box">${rows}</div>
-    <p class="zfoot">${live ? L("Mis à jour le", "Updated on") + " " + fdate(P.u) + " · " + L("se met à jour automatiquement, lecture seule.", "updates automatically, read-only.") : L("Instantané du", "Snapshot of") + " " + fdate(P.u) + " · " + L("lecture seule. Demande un lien à jour si besoin.", "read-only. Ask for a fresh link if needed.")}</p>
+    <p class="zfoot">${foot}</p>
     ${CFG() ? `<button class="pb" id="shx" style="width:100%">${L("Ouvrir mon app", "Open my app")}</button>` : ""}</div>`;
   if ($("#shx")) $("#shx").onclick = () => { location.hash = ""; location.reload(); };
 }
@@ -4631,25 +4642,45 @@ function shareLiveSheet(rec) {
 
 function liveFetch(url, id) {
   const q = url + (url.includes("?") ? "&" : "?") + "s=" + encodeURIComponent(id);
-  return fetch(q).then((r) => r.json()).catch(() => new Promise((ok, ko) => {
+  const viaJsonp = () => new Promise((ok, ko) => {
     const cb = "lv" + Math.random().toString(36).slice(2), sc = document.createElement("script");
-    const t = setTimeout(() => { sc.remove(); ko(new Error("timeout")); }, 12000);
-    window[cb] = (d) => { clearTimeout(t); sc.remove(); delete window[cb]; ok(d); };
-    sc.onerror = () => { clearTimeout(t); ko(new Error("net")); };
+    const done = () => { clearTimeout(t); sc.remove(); delete window[cb]; };
+    const t = setTimeout(() => { done(); ko(new Error("timeout")); }, 15000);
+    window[cb] = (d) => { done(); ok(d); };
+    sc.onerror = () => { done(); ko(new Error("net")); };
+    sc.onload = () => { if (window[cb]) { done(); ko(new Error("empty")); } };
     sc.src = q + "&callback=" + cb;
     document.head.appendChild(sc);
-  }));
+  });
+  return viaJsonp().catch(() => fetch(q).then((r) => r.json()));
 }
 
 function liveMsg(t) { $("#app").innerHTML = `<div class="shv"><small>${L("Suivi partagé", "Shared tracker")}</small><h2>${t}</h2></div>`; }
 
+function liveWait(msg) {
+  const sk = (h, w, m) => `<div class="sk" style="height:${h}px;width:${w};margin:${m}"></div>`;
+  $("#app").innerHTML = `<div class="shv"><small>${L("Suivi partagé", "Shared tracker")}</small>${sk(26, "70%", "10px 0 18px")}
+    <div class="pcard">${sk(28, "55%", "0")}${sk(8, "100%", "16px 0 8px")}</div>
+    <div class="box">${sk(16, "80%", "14px")}${sk(16, "65%", "14px")}${sk(16, "72%", "14px")}</div>
+    <p class="zfoot" id="lw">${msg}</p></div>`;
+}
+
 async function liveView(id, u) {
   document.body.classList.add("shr");
   S.tab = "share";
+  S.set.lang = /^en/i.test(navigator.language || "") ? "en" : "fr";
+  applyTheme();
   let url, last = "";
   try { url = b64d(u); } catch (e) { return liveMsg(L("Lien invalide.", "Invalid link.")); }
-  liveMsg(L("Chargement…", "Loading…"));
+  try { [new URL(url).origin, "https://script.googleusercontent.com"].forEach((h) => { const l = document.createElement("link"); l.rel = "preconnect"; l.href = h; document.head.appendChild(l); }); } catch (e) {}
   const key = "dg_live_" + id;
+  let cached = null;
+  try { cached = localStorage.getItem(key); } catch (e) {}
+  if (cached) { last = cached; shareView(JSON.parse(cached), "stale"); }
+  else {
+    liveWait(L("Un instant, on récupère les dernières nouvelles…", "Just a moment, fetching the latest news…"));
+    setTimeout(() => { const w = $("#lw"); if (w) w.textContent = L("Ça prend un peu plus de temps que d’habitude, merci pour ta patience…", "This is taking a little longer than usual, thanks for your patience…"); }, 6000);
+  }
   const pull = async () => {
     try {
       const r = await liveFetch(url, id);
@@ -4657,14 +4688,14 @@ async function liveView(id, u) {
       if (r && r.data) {
         const c = JSON.stringify(r.data);
         try { localStorage.setItem(key, c); } catch (e) {}
-        if (c !== last) { last = c; shareView(r.data, true); }
+        if (c !== last || cached) { last = c; cached = null; shareView(r.data, true); }
         return;
       }
       liveMsg(L("Pas encore de données.", "No data yet."));
     } catch (e) {
       let c = null;
       try { c = localStorage.getItem(key); } catch (x) {}
-      if (c) { if (c !== last) { last = c; shareView(JSON.parse(c), true); } toast(L("Hors ligne : dernière version enregistrée", "Offline: last saved version")); }
+      if (c) { last = c; cached = null; shareView(JSON.parse(c), true); toast(L("Hors ligne : dernière version enregistrée", "Offline: last saved version")); }
       else liveMsg(L("Impossible de charger. Vérifie ta connexion.", "Could not load. Check your connection."));
     }
   };
