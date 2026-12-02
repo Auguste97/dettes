@@ -2511,6 +2511,15 @@ body.srting{overscroll-behavior:none;cursor:grabbing}
 .shr #fab{display:none}.shv{padding:28px 20px;max-width:520px;margin:0 auto}.shv small{font-size:12px;color:var(--mu)}.shv h2{font-size:20px;margin:4px 0 14px}
 .st.gst{padding:0 112px}
 .sk{background:var(--soft);border-radius:8px;animation:skp 1.2s ease-in-out infinite}@keyframes skp{50%{opacity:.45}}
+.advc p.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.shr #toast{z-index:60}
+/* lot 6 : touches de couleur sobres (repères discrets, jamais de fonds vifs) */
+:root{--c-dt:#c2554f;--c-dep:#c98a2b;--c-rev:#3f9b6c;--c-epa:#4a7fb5;--c-shop:#8a6fb3}
+.hcard.c-dt{--a:var(--c-dt)}.hcard.c-dep{--a:var(--c-dep)}.hcard.c-rev{--a:var(--c-rev)}.hcard.c-epa{--a:var(--c-epa)}.hcard.c-shop{--a:var(--c-shop)}
+.hcard .hct::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--a,var(--mu));margin-right:8px;vertical-align:1px}
+.advc{box-shadow:inset 3px 0 0 var(--a,transparent)}
+.advc.k-late{--a:var(--c-dt)}.advc.k-tension,.advc.k-pending,.advc.k-soon{--a:var(--c-dep)}.advc.k-alloc,.advc.k-dime,.advc.k-goal{--a:var(--c-epa)}.advc.k-msg{--a:var(--c-shop)}
+.sumln::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--c-epa)}
 </style>
 </head>
 <body><div id="app"></div><div id="fab"></div><div id="ov"></div><div id="sh"></div><div id="toast"></div>
@@ -3106,9 +3115,8 @@ var Engine = (function () {
     else if (num(p.dimeRemaining) > 0) A.push({ key: 'dime', prio: 2, amount: num(p.dimeRemaining), go: { a: 'zbb' },
       title: ['Verser la dîme', 'Pay the tithe'], cta: ['Plan', 'Plan'],
       why: ['Il reste ' + fmt(p.dimeRemaining) + ' de dîme à verser ce mois-ci : elle est inviolable et passe avant tout.', fmt(p.dimeRemaining) + ' of tithe is still due this month: it is inviolable and comes first.'] });
-    if (p.msg) A.push({ key: 'msg', prio: 2.5, amount: 0, go: { a: 'debt', id: p.msg.id },
-      title: ['Un message t’attend', 'A message is waiting'], cta: ['Lire', 'Read'],
-      why: [p.msg.nom + ' t’a écrit à propos de « ' + p.msg.ref + ' ». À toi de décider quoi enregistrer.', p.msg.nom + ' wrote to you about “' + p.msg.ref + '”. You decide what to record.'] });
+    if (p.msg) A.push({ key: 'msg', prio: 2.5, amount: 0, mid: p.msg.mid, go: p.msg.kind === 'g' ? { a: 'goal', id: p.msg.id } : p.msg.kind === 's' ? { a: 'shop' } : { a: 'debt', id: p.msg.id },
+      title: ['Un message t’attend', 'A message is waiting'], cta: ['Lire', 'Read'], why: p.msg.line });
     if (lateD) A.push({ key: 'late', prio: 3, amount: num(lateD.amount), go: { a: 'debt', id: lateD.id },
       title: ['Régler ' + lateD.nom, 'Pay ' + lateD.nom], cta: ['Voir', 'View'],
       why: [lateD.nom + ' a ' + lateD.days + ' j de retard (' + fmt(lateD.amount) + '). Les dettes passent avant l’épargne : objectif zéro dette.', lateD.nom + ' is ' + lateD.days + ' d overdue (' + fmt(lateD.amount) + '). Debts come before savings: zero-debt goal.'] });
@@ -3685,8 +3693,8 @@ function accueil() {
   ${sumLine()}${advCard()}
   <div class="hpickw"><button class="hpill" data-a="hsel">${HL[hk] || "D\xE9penses"}${SVG(CHEV)}</button></div>
   <div class="hamt${+ha > 0 ? " on" : ""}"><input id="h_amt" type="number" inputmode="decimal" placeholder="0" value="${esc(ha)}" style="width:${Math.max(1.2, String(ha).length + 0.2)}ch;font-size:${hfs(String(ha).length)}px"><em>${esc(S.set.devise)}</em><button class="hplus" data-a="hadd" aria-label="Ajouter">+</button></div>
-  <div class="hcards">${card("Dettes", h.rD, "debts", "", h.nl ? `<i class="hbadge" aria-label="${h.nl} en retard">${h.nl}</i>` : "", "dt")}
-  ${card("D\xE9penses", h.spent, "DEP")}${card("Revenus", h.inc, "REV")}${card("\xC9pargne", h.sav, "EPA")}${card("Courses", h.shV, "SHOP")}</div>
+  <div class="hcards">${card("Dettes", h.rD, "debts", "", h.nl ? `<i class="hbadge" aria-label="${h.nl} en retard">${h.nl}</i>` : "", "dt c-dt")}
+  ${card("D\xE9penses", h.spent, "DEP", "", "", "c-dep")}${card("Revenus", h.inc, "REV", "", "", "c-rev")}${card("\xC9pargne", h.sav, "EPA", "", "", "c-epa")}${card("Courses", h.shV, "SHOP", "", "", "c-shop")}</div>
   
   </div>`;
 }
@@ -4195,11 +4203,11 @@ function healthData() {
 function advCard() {
   const a = Engine.nextActions(advCtx())[0];
   const amt = a && a.amount > 0 ? ` <b class="am2">${mdot(a.amount)}</b>` : "";
-  return `<div class="advc">
+  return `<div class="advc ${a ? "k-" + a.key : ""}">
     <small>${L("À faire maintenant", "Do this now")}</small>
     <div class="adt">${a ? esc(LA(a.title)) + amt : L("Rien d’urgent", "Nothing urgent")}</div>
-    <p>${a ? esc(LA(a.why)) : L("Tes engagements sont à jour. Garde le cap.", "Your commitments are up to date. Keep going.")}</p>
-    <div class="two"><button class="pb" data-a="health">${L("Santé", "Health")}</button>${a ? `<button class="pp" data-a="advgo" data-id="${a.key}">${esc(LA(a.cta))}</button>` : ""}</div>
+    <p${a && a.key === "msg" ? ' class="clamp"' : ""}>${a ? esc(LA(a.why)) : L("Tes engagements sont à jour. Garde le cap.", "Your commitments are up to date. Keep going.")}</p>
+    <div class="two">${a && a.key === "msg" ? `<button class="pb" data-a="msgskip" data-id="${a.mid}">${L("Ignorer", "Dismiss")}</button>` : `<button class="pb" data-a="health">${L("Santé", "Health")}</button>`}${a ? `<button class="pp" data-a="advgo" data-id="${a.key}">${esc(LA(a.cta))}</button>` : ""}</div>
   </div>`;
 }
 
@@ -4210,6 +4218,8 @@ function advGo(key) {
   if (g.a === "zbb") zbbModal();
   else if (g.a === "sts") stsSheet();
   else if (g.a === "debt") detail(g.id);
+  else if (g.a === "shop") { S.tab = "shop"; closeSheet(); render(); scrollTo(0, 0); }
+  else if (g.a === "goal") goalSheet(g.id);
   else if (g.a === "epa") { S.tab = "exp"; S.bf = "EPA"; closeSheet(); render(); scrollTo(0, 0); }
 }
 
@@ -4417,6 +4427,11 @@ const SHBTN = (key) => `<button class="gtool" data-a="share" data-id="${key}" ar
 
 function sharePayload(key) {
   const [k, id] = key.split(":"), T = today(), base = { v: 1, l: S.set.lang === "en" ? "en" : "fr", f: S.set.nom || "", u: T, d: S.set.devise };
+  if (k === "s") {
+    const it = S.shop.map((i) => ({ i, n: sNext(i) })), PRN = { HAUTE: 3, NORMALE: 2, BASSE: 1 };
+    const rows = it.filter((x) => x.i.lastBought === T || (x.n && x.n <= T)).slice(0, 60).map((x) => [x.i.nom, x.i.qte || "", x.i.lastBought === T ? 1 : 0, PRN[tk(x.i)] || 2]);
+    return { ...base, t: "s", n: S.set.lang === "en" ? "Shopping" : "Courses", it: rows, up: it.length - rows.length };
+  }
   if (k === "d") {
     const i = itemOf(id), s = st(i), u = due(i);
     const h = S.tx.filter((t) => t.itemId === id && t.type === "PAIEMENT").sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3).map((t) => [t.date, t.montant]);
@@ -4440,10 +4455,10 @@ function shareSnapSheet(key) {
 function shareView(P, live) {
   S.set.lang = P.l; S.set.devise = P.d || "FCFA"; S.tab = "share";
   document.body.classList.add("shr"); applyTheme();
-  const m = (v) => dot(v) + "\xA0" + S.set.devise, pct = P.a > 0 ? Math.min(100, Math.round(P.p / P.a * 100)) : 0, left = Math.max(0, P.a - P.p);
+  const m = (v) => dot(v) + "\xA0" + S.set.devise, pct = P.t === "s" ? ((P.it || []).length ? Math.round((P.it || []).filter((x) => x[2]).length / P.it.length * 100) : 0) : P.a > 0 ? Math.min(100, Math.round(P.p / P.a * 100)) : 0, left = Math.max(0, P.a - P.p);
   const who = P.f ? esc(P.f) : L("ton contact", "your contact"), Who = P.f ? esc(P.f) : L("Ton contact", "Your contact");
   const kv = (a, b) => `<div class="kv"><span>${a}</span><b>${b}</b></div>`;
-  let title, sub, rows, prog;
+  let title, sub, rows, prog, big = null;
   if (P.t === "d") {
     title = L(`Ton suivi avec ${who}`, `Your follow-up with ${who}`);
     sub = P.c ? L(`Voici où vous en êtes, à ton rythme. Tu peux écrire à ${who} à tout moment.`, `Here is where you both stand, at your own pace. You can write to ${who} at any time.`)
@@ -4451,6 +4466,13 @@ function shareView(P, live) {
     prog = pct >= 100 ? L("C’est réglé, merci !", "All settled, thank you!") : L(`${pct} % du chemin parcouru`, `${pct}% of the way there`);
     rows = kv(L("À propos", "About"), esc(P.n)) + kv(L("Montant convenu", "Agreed amount"), m(P.a)) + kv(L("Déjà réglé", "Settled so far"), m(P.p)) + kv(L("Encore à venir", "Still to come"), m(left)) +
       (P.e ? kv(L("Prochain rendez-vous", "Next date"), `${fdate(P.e[0])} · ${m(P.e[1])}`) : "") + (P.h || []).map((x) => kv(L("Versement du", "Payment on") + " " + fdate(x[0]), m(x[1]))).join("");
+  } else if (P.t === "s") {
+    const it = P.it || [], got = it.filter((x) => x[2]).length;
+    title = L(`Les courses de ${who}`, `${who}’s shopping list`);
+    sub = L(`Voici ce qu’il reste à acheter. Tu peux proposer une course : c’est ${who} qui valide.`, `Here is what is left to buy. You can suggest an item: ${who} decides.`);
+    big = `${got} <span style="font-size:14px;opacity:.6">/ ${it.length} ${L("articles", "items")}</span>`;
+    prog = !it.length ? L("Rien à acheter pour l’instant", "Nothing to buy for now") : got >= it.length ? L("Tout est acheté, merci !", "Everything is bought, thank you!") : L(`${pct} % déjà acheté`, `${pct}% already bought`);
+    rows = it.map((x) => kv(esc(x[0]) + (x[1] ? " · " + esc(x[1]) : ""), x[2] ? L("Acheté ✓", "Bought ✓") : L("À acheter", "To buy"))).join("") || kv(L("Liste", "List"), L("vide", "empty"));
   } else {
     title = esc(P.n);
     sub = L(`${Who} partage cet objectif avec toi. Voici où il en est.`, `${Who} is sharing this goal with you. Here is how it is going.`);
@@ -4463,15 +4485,15 @@ function shareView(P, live) {
     : L("Instantané du", "Snapshot of") + " " + fdate(P.u) + " · " + L("lecture seule. Demande un lien à jour si besoin.", "read-only. Ask for a fresh link if needed.");
   let sent = "";
   try { sent = LIVE && localStorage.getItem("dg_msg_" + LIVE.id) || ""; } catch (e) {}
-  const cta = P.t === "d" && LIVE && LIVE.url ? `<button class="pb" id="mvo" style="width:100%;margin-top:4px;font-size:14px;padding-left:10px;padding-right:10px;white-space:nowrap">${P.c ? L("Rembourser ou régler…", "Repay or settle…") : L("Réclamer le reste ou autre chose…", "Claim the rest or something else…")}</button>${sent ? `<p class="zfoot">${L("Dernier message envoyé le", "Last message sent on")} ${fdate(sent)}</p>` : ""}` : "";
+  const cta = (P.t === "d" || P.t === "s") && LIVE && LIVE.url ? `<button class="pb" id="mvo" style="width:100%;margin-top:4px;font-size:14px;padding-left:10px;padding-right:10px;white-space:nowrap">${P.t === "s" ? L("Proposer une course…", "Suggest an item…") : P.c ? L("Rembourser ou régler…", "Repay or settle…") : L("Réclamer le reste ou autre chose…", "Claim the rest or something else…")}</button>${sent ? `<p class="zfoot">${L("Dernier message envoyé le", "Last message sent on")} ${fdate(sent)}</p>` : ""}` : "";
   $("#app").innerHTML = `<div class="shv"><small>${L("Suivi partagé", "Shared tracker")}</small><h2>${title}</h2><p class="ss" style="text-align:left;margin:-6px 0 14px">${sub}</p>
-    <div class="pcard"><div style="font-size:24px;font-weight:700">${dot(P.p)} <span style="font-size:14px;opacity:.6">/ ${m(P.a)}</span></div><div class="prt"><i style="width:${pct}%;background:var(--c1)"></i></div><div class="psub">${prog}</div></div>
+    <div class="pcard"><div style="font-size:24px;font-weight:700">${big || `${dot(P.p)} <span style="font-size:14px;opacity:.6">/ ${m(P.a)}</span>`}</div><div class="prt"><i style="width:${pct}%;background:var(--c1)"></i></div><div class="psub">${prog}</div></div>
     <div class="box">${rows}</div>
     <p class="zfoot">${foot}</p>
     ${cta}
     ${CFG() ? `<button class="pb" id="shx" style="width:100%">${L("Ouvrir mon app", "Open my app")}</button>` : ""}</div>`;
   if ($("#shx")) $("#shx").onclick = () => { location.hash = ""; location.reload(); };
-  if ($("#mvo")) $("#mvo").onclick = () => msgSheet(P);
+  if ($("#mvo")) $("#mvo").onclick = () => (P.t === "s" ? propSheet(P) : msgSheet(P));
 }
 
 /* ===================================================================
@@ -4598,7 +4620,7 @@ const SHLAST = {};
 let shT = null;
 const rndId = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18)))).replace(/\+/g, "-").replace(/\//g, "_");
 
-function shareSoon() { clearTimeout(shT); shT = setTimeout(shareRefresh, 1500); }
+function shareSoon() { clearTimeout(shT); shT = setTimeout(shareRefresh, 400); }
 
 function shareRefresh() {
   (S.sh || []).slice().forEach((r) => {
@@ -4615,12 +4637,13 @@ function shareRefresh() {
 function shareSheet(key) {
   const live = (S.sh || []).find((x) => x.ref === key);
   if (live) return shareLiveSheet(live);
+  const isShop = key.startsWith("s:");
   sheet(`<h3 class="st">${L("Partager", "Share")}</h3>
-    <p class="ss">${L("Le destinataire suit cet élément à tout moment, sans compte, et voit les mises à jour automatiquement.", "The recipient follows this item at any time, no account needed, and sees updates automatically.")}</p>
-    <div class="box soft"><div class="kv"><span>${L("Il voit", "They see")}</span><b>${L("Montants, paiements récents", "Amounts, recent payments")}</b></div><div class="kv"><span>${L("Il ne voit pas", "They do not see")}</span><b>${L("Le reste de tes données", "The rest of your data")}</b></div></div>
+    <p class="ss">${isShop ? L("Le destinataire voit ta liste de courses et peut proposer une course : rien n’est ajouté sans ta validation.", "The recipient sees your shopping list and can suggest an item: nothing is added without your approval.") : L("Le destinataire suit cet élément à tout moment, sans compte, et voit les mises à jour automatiquement.", "The recipient follows this item at any time, no account needed, and sees updates automatically.")}</p>
+    <div class="box soft"><div class="kv"><span>${L("Il voit", "They see")}</span><b>${isShop ? L("Les articles à acheter", "Items to buy") : L("Montants, paiements récents", "Amounts, recent payments")}</b></div><div class="kv"><span>${L("Il ne voit pas", "They do not see")}</span><b>${L("Le reste de tes données", "The rest of your data")}</b></div></div>
     <p class="zfoot">${L("Toute personne qui a le lien peut le consulter. Tu peux arrêter le partage à tout moment.", "Anyone with the link can view it. You can stop sharing at any time.")}</p>
-    <div class="two"><button class="pb" id="shs">${L("Instantané", "Snapshot")}</button><button class="pp" id="shl">${L("Lien en direct", "Live link")}</button></div>`);
-  $("#shs").onclick = () => shareSnapSheet(key);
+    <div class="two">${isShop ? "" : `<button class="pb" id="shs">${L("Instantané", "Snapshot")}</button>`}<button class="pp" id="shl">${isShop ? L("Créer le lien en direct", "Create the live link") : L("Lien en direct", "Live link")}</button></div>`);
+  if ($("#shs")) $("#shs").onclick = () => shareSnapSheet(key);
   $("#shl").onclick = () => {
     const P = sharePayload(key), rec = { id: rndId(), kind: key[0], ref: key, snap: JSON.stringify(P), maj: rcNow(), vues: 0 };
     SHLAST[rec.id] = JSON.stringify({ ...P, u: 0 });
@@ -4682,7 +4705,7 @@ async function liveView(id, u) {
   LIVE = { id, url: null };
   S.set.lang = /^en/i.test(navigator.language || "") ? "en" : "fr";
   applyTheme();
-  let url, last = "";
+  let url, last = "", gone = false;
   try { url = /^Imh0/.test(u) ? b64d(u) : "https://script.google.com/macros/s/" + u + "/exec"; LIVE.url = url; } catch (e) { return liveMsg(L("Lien invalide.", "Invalid link.")); }
   try { [new URL(url).origin, "https://script.googleusercontent.com"].forEach((h) => { const l = document.createElement("link"); l.rel = "preconnect"; l.href = h; document.head.appendChild(l); }); } catch (e) {}
   const key = "dg_live_" + id;
@@ -4696,10 +4719,10 @@ async function liveView(id, u) {
   const pull = async () => {
     try {
       const r = await liveFetch(url, id);
-      if (r && r.error) { try { localStorage.removeItem(key); } catch (e) {} return liveMsg(r.error === "revoked" ? L("Ce partage n’est plus actif. Demande un nouveau lien.", "This share is no longer active. Ask for a new link.") : L("Service momentanément indisponible.", "Service temporarily unavailable.")); }
+      if (r && r.error) { try { localStorage.removeItem(key); } catch (e) {} if (r.error === "revoked") { gone = true; return liveGone(); } return liveMsg(L("Service momentanément indisponible.", "Service temporarily unavailable.")); }
       if (r && r.data) {
         const c = JSON.stringify(r.data);
-        try { localStorage.setItem(key, c); } catch (e) {}
+        try { localStorage.setItem(key, c); localStorage.setItem("dg_own_" + id, r.data.f || ""); } catch (e) {}
         if (c !== last || cached) { last = c; cached = null; shareView(r.data, true); }
         return;
       }
@@ -4712,28 +4735,76 @@ async function liveView(id, u) {
     }
   };
   await pull();
-  setInterval(() => { if (!document.hidden) pull(); }, 60000);
+  let idle = 0;
+  const tick = () => {
+    if (gone) return;
+    setTimeout(async () => {
+      if (!document.hidden) { const before = last; await pull(); idle = last !== before ? 0 : idle + 1; }
+      tick();
+    }, idle < 12 ? 10000 : idle < 32 ? 30000 : 60000);
+  };
+  tick();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && !gone) { idle = 0; pull(); } });
 }
 
 /* ===================================================================
-   MESSAGES DU DESTINATAIRE : une déclaration, jamais une opération automatique.
-   Le destinataire écrit (montant libre ou totalité + note) ; tu valides ensuite toi-même.
+   MESSAGES DU DESTINATAIRE : une déclaration ou une demande, jamais une opération automatique.
+   Types : pay (a réglé), claim (réclame), reopen (demande un nouveau lien après un partage arrêté).
    =================================================================== */
 const noLrm = (t) => String(t || "").replace(/^\u200E/, "");
-const msgItem = (m) => { const sh = (S.sh || []).find((x) => x.id === m.shareId); return sh && sh.ref.startsWith("d:") ? itemOf(sh.ref.slice(2)) : null; };
-const msgsFor = (itemId) => (S.ms || []).filter((m) => !m.traite && (msgItem(m) || {}).id === itemId);
-function firstMsg() {
-  const m = (S.ms || []).filter((x) => !x.traite).find((x) => msgItem(x));
-  return m ? { id: msgItem(m).id, nom: noLrm(m.nom) || msgItem(m).nom, ref: msgItem(m).nom } : null;
+const msgRef = (m) => m.ref || ((S.sh || []).find((x) => x.id === m.shareId) || {}).ref || "";
+const msgItem = (m) => { const r = msgRef(m); return r.startsWith("d:") ? itemOf(r.slice(2)) : null; };
+const msgGoal = (m) => { const r = msgRef(m); return r.startsWith("g:") ? goalGet(r.slice(2)) : null; };
+const msgTarget = (m) => { if (msgRef(m).startsWith("s:")) return { kind: "s", id: "all", nom: L("Courses", "Shopping") }; const i = msgItem(m); if (i) return { kind: "d", id: i.id, nom: i.nom }; const g = msgGoal(m); return g ? { kind: "g", id: g.id, nom: goalName(g) } : null; };
+const msgsForRef = (ref) => (S.ms || []).filter((m) => !m.traite && msgRef(m) === ref);
+const msgsFor = (itemId) => msgsForRef("d:" + itemId);
+
+function msgHead(m, t) {
+  const who = noLrm(m.nom) || t.nom;
+  if (m.kind === "shop") { const w = noLrm(m.nom) || L("Quelqu’un", "Someone"), n = noLrm(m.note); return [`${w} propose : ${n}`, `${w} suggests: ${n}`]; }
+  if (m.kind === "reopen") return [`${who} demande un nouveau lien de partage`, `${who} asks for a new share link`];
+  const amt = m.total && t.kind === "d" ? st(itemOf(t.id)).reste : m.montant, what = m.total ? [`la totalité (${mdot(amt)})`, `everything (${mdot(amt)})`] : [mdot(amt), mdot(amt)];
+  return m.kind === "claim" ? [`${who} souhaite recevoir ${what[0]}`, `${who} would like to receive ${what[1]}`] : [`${who} indique avoir réglé ${what[0]}`, `${who} says they settled ${what[1]}`];
 }
-function msgCard(m, i) {
-  const amt = m.total ? st(i).reste : m.montant, who = esc(noLrm(m.nom) || i.nom), what = m.total ? L(`la totalité (${mdot(amt)})`, `everything (${mdot(amt)})`) : mdot(amt);
-  const head = m.kind === "claim" ? L(`${who} souhaite recevoir ${what}`, `${who} would like to receive ${what}`) : L(`${who} indique avoir réglé ${what}`, `${who} says they settled ${what}`);
-  return `<div class="box soft" style="padding:12px 14px;margin-bottom:10px"><div style="font-size:14px;font-weight:600">${head}</div>
-    ${m.note ? `<p class="zfoot" style="text-align:left;margin:6px 0 0">« ${esc(noLrm(m.note))} »</p>` : ""}
-    <div class="two" style="margin-top:10px"><button class="pb" data-a="msgread" data-id="${m.id}">${L("Ignorer", "Dismiss")}</button><button class="pp" data-a="msgdo" data-id="${m.id}">${m.kind === "claim" ? L("Régler", "Pay") : L("Enregistrer", "Record")}</button></div></div>`;
+function msgLine(m, t) {
+  const h = msgHead(m, t);
+  if (m.kind === "shop") return h;
+  const n = noLrm(m.note).slice(0, 90);
+  return n ? [`${h[0]} · « ${n} »`, `${h[1]} · “${n}”`] : h;
+}
+function firstMsg() {
+  const m = (S.ms || []).filter((x) => !x.traite).find((x) => msgTarget(x));
+  if (!m) return null;
+  const t = msgTarget(m);
+  return { id: t.id, kind: t.kind, mid: m.id, nom: noLrm(m.nom) || t.nom, ref: t.nom, line: msgLine(m, t) };
+}
+function msgCard(m) {
+  const t = msgTarget(m) || { kind: "d", nom: "" }, note = noLrm(m.note);
+  return `<div class="box soft" style="padding:12px 14px;margin-bottom:10px"><div style="font-size:14px;font-weight:600">${esc(LA(msgHead(m, t)))}</div>
+    ${note ? `<p class="zfoot" style="text-align:left;margin:6px 0 0">« ${esc(note)} »</p>` : ""}
+    <div class="two" style="margin-top:10px"><button class="pb" data-a="msgread" data-id="${m.id}">${L("Ignorer", "Dismiss")}</button><button class="pp" data-a="msgdo" data-id="${m.id}">${m.kind === "reopen" ? L("Repartager", "Share again") : m.kind === "claim" ? L("Régler", "Pay") : L("Enregistrer", "Record")}</button></div></div>`;
 }
 function msgDone(m) { m.traite = true; sync("saveMessage", { id: m.id, traite: true }); }
+
+/* côté destinataire : envoi + retour toujours visible dans la page ou la feuille */
+async function msgPost(extra) {
+  let r = null;
+  try { r = await liveFetch(LIVE.url, LIVE.id, extra); } catch (e) { r = null; }
+  if (r && r.ok) return { ok: true };
+  const e = r && r.error;
+  return { err: e === "wait" ? L("Patiente quelques secondes avant d’envoyer un autre message.", "Please wait a few seconds before sending another message.")
+    : e === "limit" ? L("Trop de messages en attente pour le moment. Réessaie plus tard.", "Too many pending messages right now. Try again later.")
+    : e === "revoked" ? L("Ce partage n’est plus actif.", "This share is no longer active.")
+    : r && r.data !== undefined ? L("L’envoi n’est pas encore activé chez la personne qui t’a partagé ce lien.", "Sending is not enabled yet on the sender’s side.")
+    : L("Envoi impossible. Vérifie ta connexion et réessaie.", "Could not send. Check your connection and try again.") };
+}
+const msgOkHtml = (title, sub) => `<div style="text-align:center;padding:18px 0 6px"><svg viewBox="0 0 24 24" width="46" height="46" fill="none" stroke="var(--c1)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-7"/></svg><h3 class="st" style="margin-top:10px">${title}</h3><p class="ss">${sub}</p></div>`;
+const msgFields = () => `<div class="box"><div class="kv"><span>${L("Ton prénom", "Your name")}</span><input id="mv_w" maxlength="40"></div>
+  <textarea id="mv_n" rows="3" maxlength="300" placeholder="${L("Note (facultatif)", "Note (optional)")}" style="width:100%;background:transparent;border:0;color:inherit;font:inherit;padding:12px 14px;resize:none;box-sizing:border-box"></textarea></div>
+  <p id="mv_st" class="zfoot" style="display:none;color:var(--rd);font-weight:600"></p>`;
+const msgTail = () => "&n=" + encodeURIComponent($("#mv_n").value.slice(0, 300)) + "&w=" + encodeURIComponent($("#mv_w").value.slice(0, 40));
+function msgFail(err, btn, label) { const st = $("#mv_st"); st.textContent = err; st.style.display = "block"; btn.disabled = false; btn.textContent = label; }
+
 function msgSheet(P) {
   const m = (v) => dot(v) + "\xA0" + S.set.devise, left = Math.max(0, P.a - P.p), pay = !!P.c, who = P.f ? esc(P.f) : L("ton contact", "your contact");
   let all = left > 0;
@@ -4741,30 +4812,79 @@ function msgSheet(P) {
     <p class="ss">${pay ? L(`Dis à ${who} ce que tu as réglé. Aucun paiement n’est fait ici : c’est un simple message.`, `Tell ${who} what you settled. No payment is made here: it is just a message.`) : L(`Écris à ${who} ce que tu souhaites recevoir. Aucun paiement n’est fait ici : c’est un simple message.`, `Write to ${who} about what you would like to receive. No payment is made here: it is just a message.`)}</p>
     <div class="chips">${left > 0 ? `<button class="chip on" id="mt">${L("Totalité", "Everything")} · ${m(left)}</button>` : ""}<button class="chip ${left > 0 ? "" : "on"}" id="mf">${L("Autre montant", "Other amount")}</button></div>
     <div class="amtin" id="amw" style="display:${all ? "none" : "block"}"><input id="mv_a" type="number" inputmode="decimal" placeholder="0"><em>${esc(S.set.devise)}</em></div>
-    <div class="box"><div class="kv"><span>${L("Ton prénom", "Your name")}</span><input id="mv_w" maxlength="40"></div>
-      <textarea id="mv_n" rows="3" maxlength="300" placeholder="${L("Note (facultatif)", "Note (optional)")}" style="width:100%;background:transparent;border:0;color:inherit;font:inherit;padding:12px 14px;resize:none;box-sizing:border-box"></textarea></div>
+    ${msgFields()}
     <div class="two"><button class="pb" data-a="close">${L("Annuler", "Cancel")}</button><button class="pp" id="mv_ok">${L("Envoyer", "Send")}</button></div>`);
   const mode = (x) => { all = x; $("#amw").style.display = x ? "none" : "block"; if ($("#mt")) $("#mt").classList.toggle("on", x); $("#mf").classList.toggle("on", !x); };
   if ($("#mt")) $("#mt").onclick = () => mode(true);
   $("#mf").onclick = () => mode(false);
   $("#mv_ok").onclick = async () => {
-    const amt = all ? left : parseFloat($("#mv_a").value) || 0;
-    if (!(amt > 0)) return toast(L("Montant requis", "Amount required"));
-    $("#mv_ok").disabled = true;
-    const extra = "&k=" + (pay ? "pay" : "claim") + "&a=" + amt + "&t=" + (all ? 1 : 0) + "&n=" + encodeURIComponent($("#mv_n").value.slice(0, 300)) + "&w=" + encodeURIComponent($("#mv_w").value.slice(0, 40));
-    let r = null;
-    try { r = await liveFetch(LIVE.url, LIVE.id, extra); } catch (e) { r = null; }
-    if (r && r.ok) {
-      try { localStorage.setItem("dg_msg_" + LIVE.id, today()); } catch (e) {}
-      closeSheet();
-      shareView(P, true);
-      toast(L("Message envoyé", "Message sent"));
-    } else {
-      $("#mv_ok").disabled = false;
-      const e = r && r.error;
-      toast(e === "wait" ? L("Patiente un instant avant un nouveau message", "Please wait a moment before another message") : e === "limit" ? L("Trop de messages en attente", "Too many pending messages") : e === "revoked" ? L("Ce partage n’est plus actif", "This share is no longer active") : L("Envoi impossible, réessaie", "Could not send, try again"));
-    }
+    const btn = $("#mv_ok"), label = btn.textContent, amt = all ? left : parseFloat($("#mv_a").value) || 0;
+    $("#mv_st").style.display = "none";
+    if (!(amt > 0)) return msgFail(L("Indique un montant.", "Enter an amount."), btn, label);
+    btn.disabled = true; btn.textContent = L("Envoi…", "Sending…");
+    const r = await msgPost("&k=" + (pay ? "pay" : "claim") + "&a=" + amt + "&t=" + (all ? 1 : 0) + msgTail());
+    if (!r.ok) return msgFail(r.err, btn, label);
+    try { localStorage.setItem("dg_msg_" + LIVE.id, today()); } catch (e) {}
+    sheet(msgOkHtml(L("Message envoyé", "Message sent"), L(`${who.charAt(0).toUpperCase() + who.slice(1)} le verra bientôt.`, `${who.charAt(0).toUpperCase() + who.slice(1)} will see it soon.`)) + `<div class="two"><button class="pp" data-a="close">${L("Fermer", "Close")}</button></div>`);
+    shareView(P, true);
   };
+}
+
+/* partage arrêté : le destinataire peut demander un nouveau lien depuis cette page */
+function liveGone() {
+  let own = "";
+  try { own = localStorage.getItem("dg_own_" + LIVE.id) || ""; } catch (e) {}
+  const who = own ? esc(own) : L("la personne qui t’a partagé ce lien", "the person who shared this link");
+  $("#app").innerHTML = `<div class="shv"><small>${L("Suivi partagé", "Shared tracker")}</small><h2>${L("Ce partage n’est plus actif", "This share is no longer active")}</h2>
+    <p class="ss" style="text-align:left;margin:-6px 0 14px">${L(`Tu peux demander un nouveau lien à ${who}, directement ici.`, `You can ask ${who} for a new link, right here.`)}</p>
+    ${msgFields()}<button class="pp" id="mv_ok" style="width:100%">${L("Demander un nouveau lien", "Ask for a new link")}</button></div>`;
+  $("#mv_ok").onclick = async () => {
+    const btn = $("#mv_ok"), label = btn.textContent;
+    $("#mv_st").style.display = "none"; btn.disabled = true; btn.textContent = L("Envoi…", "Sending…");
+    const r = await msgPost("&k=reopen&a=0&t=0" + msgTail());
+    if (!r.ok) return msgFail(r.err, btn, label);
+    try { localStorage.setItem("dg_msg_" + LIVE.id, today()); } catch (e) {}
+    $("#app").innerHTML = `<div class="shv"><small>${L("Suivi partagé", "Shared tracker")}</small>${msgOkHtml(L("Demande envoyée", "Request sent"), L(`${who.charAt(0).toUpperCase() + who.slice(1)} recevra ta demande et pourra te renvoyer un lien.`, `${who.charAt(0).toUpperCase() + who.slice(1)} will receive your request and can send you a new link.`))}</div>`;
+  };
+}
+
+/* ===================================================================
+   COURSES PARTAGÉES : le destinataire suit la liste et PROPOSE une course ; le propriétaire valide.
+   =================================================================== */
+function propSheet(P) {
+  const who = P.f ? esc(P.f) : L("ton contact", "your contact");
+  sheet(`<h3 class="st">${L("Proposer une course", "Suggest an item")}</h3><p class="ss">${L(`Ta proposition est envoyée : c’est ${who} qui décide de l’ajouter ou non.`, `Your suggestion is sent: ${who} decides whether to add it.`)}</p>
+    <div class="box"><div class="kv"><span>${L("Course", "Item")}</span><input id="pr_n" maxlength="80"></div><div class="kv"><span>${L("Quantité", "Quantity")}</span><input id="pr_q" type="number" inputmode="numeric" placeholder="1"></div><div class="kv"><span>${L("Ton prénom", "Your name")}</span><input id="mv_w" maxlength="40"></div></div>
+    <p id="mv_st" class="zfoot" style="display:none;color:var(--rd);font-weight:600"></p>
+    <div class="two"><button class="pb" data-a="close">${L("Annuler", "Cancel")}</button><button class="pp" id="mv_ok">${L("Envoyer", "Send")}</button></div>`);
+  $("#mv_ok").onclick = async () => {
+    const btn = $("#mv_ok"), label = btn.textContent, n = $("#pr_n").value.trim();
+    $("#mv_st").style.display = "none";
+    if (!n) return msgFail(L("Indique le nom de la course.", "Enter the item name."), btn, label);
+    btn.disabled = true; btn.textContent = L("Envoi…", "Sending…");
+    const r = await msgPost("&k=shop&a=" + (parseInt($("#pr_q").value, 10) || 1) + "&t=0&n=" + encodeURIComponent(n.slice(0, 80)) + "&w=" + encodeURIComponent($("#mv_w").value.slice(0, 40)));
+    if (!r.ok) return msgFail(r.err, btn, label);
+    sheet(msgOkHtml(L("Proposition envoyée", "Suggestion sent"), L(`${who.charAt(0).toUpperCase() + who.slice(1)} la verra bientôt.`, `${who.charAt(0).toUpperCase() + who.slice(1)} will see it soon.`)) + `<div class="two"><button class="pp" data-a="close">${L("Fermer", "Close")}</button></div>`);
+  };
+}
+function shopProps() {
+  const ps = (S.ms || []).filter((m) => !m.traite && m.kind === "shop" && msgTarget(m));
+  if (!ps.length) return "";
+  return `<div class="sx"><span>${L("Propositions reçues", "Suggestions received")}</span><span>${ps.length}</span></div>` + ps.map((m) => `<div class="box soft" style="padding:12px 14px;margin-bottom:10px"><div style="font-size:14px;font-weight:600">${esc(noLrm(m.note))}${m.montant > 1 ? " ×" + m.montant : ""}</div>
+    <div class="zfoot" style="text-align:left;margin:2px 0 8px">${L("Proposé par", "Suggested by")} ${esc(noLrm(m.nom) || L("ton contact", "your contact"))}</div>
+    <div class="two"><button class="pb" data-a="propno" data-id="${m.id}">${L("Refuser", "Decline")}</button><button class="pp" data-a="propok" data-id="${m.id}">${L("Ajouter", "Add")}</button></div></div>`).join("");
+}
+/* Nouveaux messages sans recharger toute l'app (toutes les 15 s tant qu'elle est ouverte) */
+async function pollMsgs() {
+  if (document.hidden || !CFG() || !S.loaded) return;
+  try {
+    const r = await api("getMessages"), fresh = (r || []).filter((m) => !(S.ms || []).some((x) => x.id === m.id));
+    if (!fresh.length) return;
+    S.ms = (S.ms || []).concat(fresh);
+    const f = fresh.find((m) => msgTarget(m));
+    if (f) toast(L("Nouveau message", "New message") + " · " + LA(msgLine(f, msgTarget(f))).slice(0, 70));
+    if (S.tab === "home" || S.tab === "shop") render();
+  } catch (e) {}
 }
 
 const STS_WHY = {
@@ -4929,6 +5049,8 @@ function goalSheet(id) {
   const tools = SHBTN("g:" + g.id) + (buyable ? `<button class="gtool" data-a="goalbuy" data-id="${g.id}" aria-label="${L("Marquer comme acheté", "Mark as bought")}" title="${L("Marquer comme acheté", "Mark as bought")}"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : "") +
     (g.builtin ? "" : `<button class="gtool" data-a="goaledit" data-id="${g.id}" aria-label="${L("Modifier l’objectif", "Edit goal")}" title="${L("Modifier l’objectif", "Edit goal")}"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>`);
   if (tools) { $("#sh").insertAdjacentHTML("afterbegin", `<div class="gtools">${tools}</div>`); $("#sh h3.st").classList.add("gst"); }
+  const gm = msgsForRef("g:" + g.id);
+  if (gm.length && $("#sh .box")) $("#sh .box").insertAdjacentHTML("beforebegin", gm.map((m) => msgCard(m)).join(""));
 }
 
 let GF = {};
@@ -5516,7 +5638,7 @@ function shopTab() {
     const i = x.i;
     return `<div class="cr"${on ? "" : ` data-sid="${i.id}" data-k="shop"`}><button class="rk ${on ? "on" : ""}" data-a="${act}" data-id="${i.id}" aria-label="${on ? "D\xE9cocher" : "Cocher"}"></button><button class="grow" data-a="shop" data-id="${i.id}" style="text-align:left"><b>${esc(i.nom)}</b><small>${extra}${prTag(i) ? " \xB7 " + prTag(i) : ""}</small></button>${pr(i)}</div>`;
   };
-  return `<div class="pcard"><div class="pbig">${dot(est)}<em>${esc(S.set.devise)}</em></div><div class="psub">${due2.length} article${due2.length > 1 ? "s" : ""} \xE0 acheter. Un article coch\xE9 est ajout\xE9 \xE0 tes d\xE9penses.</div>${shopCal()}</div>` + (due2.length ? `<div class="sx"><span>\xC0 acheter</span><span>${mdot(est)}</span></div>` + due2.map((x) => {
+  return `<div class="pcard" style="position:relative">${SHBTN("s:all").replace('class="gtool"', 'class="gtool" style="position:absolute;top:12px;right:12px"')}<div class="pbig">${dot(est)}<em>${esc(S.set.devise)}</em></div><div class="psub">${due2.length} article${due2.length > 1 ? "s" : ""} \xE0 acheter. Un article coch\xE9 est ajout\xE9 \xE0 tes d\xE9penses.</div>${shopCal()}</div>${shopProps()}` + (due2.length ? `<div class="sx"><span>\xC0 acheter</span><span>${mdot(est)}</span></div>` + due2.map((x) => {
     const dl = dbt(x.n, T);
     return row(x, false, "buy", sub(x.i) + (dl > 0 ? ` \xB7 <span class="rd">en retard de ${dl} j</span>` : ""));
   }).join("") : '<div class="empty" style="padding:28px 20px">Rien \xE0 acheter pour l\u2019instant.</div>') + (chk.length ? `<div class="sx"><span>Article${chk.length > 1 ? "s" : ""} coch\xE9${chk.length > 1 ? "s" : ""}</span><span>${mdot(sum(chk, (x) => +x.i.prix || 0))}</span></div>` + chk.map((x) => row(x, true, "unbuy", (x.i.expId ? "Dans les d\xE9penses \xB7 " : "") + (x.n ? "Prochain achat " + fdate(x.n) : "Termin\xE9"))).join("") : "") + (later.length ? `<div class="sx"><span>Courses termin\xE9es</span><span>${later.length}</span></div>` + later.map((x) => {
@@ -5621,6 +5743,7 @@ function applyTheme() {
 
 function render() {
   cacheSave();
+  if (S.sh && S.sh.length) shareSoon();
   applyTheme();
   document.documentElement.lang = S.set.lang === "en" ? "en" : "fr";
   const gr = ["home", "shop", "exp", "debts", "set"].includes(S.tab);
@@ -6045,8 +6168,11 @@ document.addEventListener("click", (e) => {
   else if (a === "toncot") tonCot(id);
   else if (a === "tonrec") tonRec(id);
   else if (a === "tondel") tonDel(id);
-  else if (a === "msgread") { const m = S.ms.find((x) => x.id === id); if (m) { msgDone(m); const i = msgItem(m); render(); i ? detail(i.id) : closeSheet(); } }
-  else if (a === "msgdo") { const m = S.ms.find((x) => x.id === id), i = m && msgItem(m); if (m && i) { msgDone(m); payForm(i.id, m.total ? st(i).reste : m.montant); } }
+  else if (a === "propno") { const m = S.ms.find((x) => x.id === id); if (m) { msgDone(m); render(); } }
+  else if (a === "propok") { const m = S.ms.find((x) => x.id === id); if (m) { const o = { id: uid(), nom: noLrm(m.note), qte: m.montant > 1 ? String(m.montant) : "", prix: 0, freq: 0, lastBought: "", priorite: "NORMALE", date: today(), creeLe: rcNow() }; S.shop.push(o); sync("saveShop", o); msgDone(m); render(); toast(L("Course ajoutée", "Item added")); } }
+  else if (a === "msgskip") { const m = S.ms.find((x) => x.id === id); if (m) { msgDone(m); render(); toast(L("Message ignoré", "Message dismissed")); } }
+  else if (a === "msgread") { const m = S.ms.find((x) => x.id === id); if (m) { const t = msgTarget(m); msgDone(m); render(); t && t.kind === "d" ? detail(t.id) : t ? goalSheet(t.id) : closeSheet(); } }
+  else if (a === "msgdo") { const m = S.ms.find((x) => x.id === id); if (m) { const i = msgItem(m); msgDone(m); if (m.kind === "reopen") shareSheet(msgRef(m)); else if (i) payForm(i.id, m.total ? st(i).reste : m.montant); } }
   else if (a === "health") healthSheet();
   else if (a === "simdebt") simDebt(id);
   else if (a === "simcash") simCash();
@@ -6244,6 +6370,7 @@ setInterval(() => {
 const SHP = (() => { try { const m = /^#p=([\w-]+)$/.exec(location.hash); return m ? b64d(m[1]) : null; } catch (e) { return null; } })();
 const SHL = /^#l=([\w-]+)\.([\w-]+)$/.exec(location.hash);
 SHP ? shareView(SHP) : SHL ? liveView(SHL[1], SHL[2]) : load();
+if (!SHP && !SHL) { setInterval(pollMsgs, 15000); document.addEventListener("visibilitychange", () => { if (!document.hidden) pollMsgs(); }); }
 
 /* ===================================================================
    GLISSER-DÉPOSER : appui long sur une ligne, puis déplacement.
