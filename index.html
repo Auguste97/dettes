@@ -2515,18 +2515,27 @@ body.srting{overscroll-behavior:none;cursor:grabbing}
 .shr #toast{z-index:60}
 /* lot 6 : touches de couleur sobres (repères discrets, jamais de fonds vifs) */
 :root{--c-dt:#c2554f;--c-dep:#c98a2b;--c-rev:#3f9b6c;--c-epa:#4a7fb5;--c-shop:#8a6fb3}
-.hcard.c-dt{--a:var(--c-dt)}.hcard.c-dep{--a:var(--c-dep)}.hcard.c-rev{--a:var(--c-rev)}.hcard.c-epa{--a:var(--c-epa)}.hcard.c-shop{--a:var(--c-shop)}
-.hcard .hct::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--a,var(--mu));margin-right:8px;vertical-align:1px}
-.advc{box-shadow:inset 3px 0 0 var(--a,transparent)}
-.advc.k-late{--a:var(--c-dt)}.advc.k-tension,.advc.k-pending,.advc.k-soon{--a:var(--c-dep)}.advc.k-alloc,.advc.k-dime,.advc.k-goal{--a:var(--c-epa)}.advc.k-msg{--a:var(--c-shop)}
-.sumln::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--c-epa)}
 /* lot 7 : accueil simplifié, sélecteurs et repères de messages */
 .hpills{display:flex;justify-content:center;gap:10px;margin:2px 0 20px}
 .hp{position:relative;border:1.5px solid var(--ink);border-radius:999px;padding:9px 17px;font-size:14px;font-weight:600;background:transparent;color:var(--ink)}
 .hpn{margin-left:7px;background:var(--c-shop);color:#fff;border-radius:99px;font-size:11px;padding:1px 6px;font-style:normal}
-.hpd{position:absolute;top:-2px;right:-2px;width:9px;height:9px;border-radius:50%;background:var(--c-dt)}
 .mbd{display:inline-block;margin-left:8px;font-style:normal;font-size:11px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--c-shop);color:#fff;vertical-align:1px}
-.box.k-late{box-shadow:inset 3px 0 0 var(--c-dt)}.box.k-tension,.box.k-pending,.box.k-soon{box-shadow:inset 3px 0 0 var(--c-dep)}.box.k-alloc,.box.k-dime,.box.k-goal{box-shadow:inset 3px 0 0 var(--c-epa)}
+/* lot 8 : carte « à faire » lisible, messages en cartes groupées */
+.todo{background:var(--soft);border:1px solid var(--ln);border-radius:12px;padding:14px;margin-bottom:10px}
+.todo-t{font-size:14px;font-weight:600;color:var(--ink)}
+.todo-w{font-size:12px;line-height:1.45;color:var(--ink);opacity:.72;margin:4px 0 12px;text-align:left}
+.todo-b{width:100%;padding:10px;font-size:14px;font-weight:600;border-radius:999px;background:var(--hc);color:var(--ink);border:1px solid var(--cl)}
+.mg-h{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--mu);margin:18px 2px 8px}
+.mc{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--hc);border:1px solid var(--ln);border-radius:14px;padding:12px 14px;margin-bottom:10px;color:var(--ink)}
+.mc.new{border-color:var(--ink)}.mc.old{opacity:.8}
+.mc-i{flex:none;width:38px;height:38px;border-radius:50%;background:var(--soft);display:grid;place-items:center}
+.mc-i svg{width:18px;height:18px;fill:none;stroke:var(--ink);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.mc-b{flex:1;min-width:0;display:block}
+.mc-t{display:block;font-size:14px;font-weight:600}
+.mc-p{display:block;font-size:12px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.mc-m{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--mu);margin-top:5px}
+.mc-s{flex:none;font-size:11px;font-weight:600;padding:2px 9px;border-radius:99px;background:var(--soft);color:var(--ink)}
+.mc-s.n{background:var(--ink);color:var(--bg)}
 </style>
 </head>
 <body><div id="app"></div><div id="fab"></div><div id="ov"></div><div id="sh"></div><div id="toast"></div>
@@ -4227,8 +4236,8 @@ function healthSheet() {
     <p class="zfoot" style="margin:0">${L("Formule", "Formula")} : ${esc(LA(formula))}</p></div>`;
   const l = H.liquidity, d = H.debts, f = H.fund;
   const acts = Engine.nextActions(advCtx()).filter((a) => a.key !== "msg").slice(0, 4);
-  const todo = `<div class="hl" style="margin-top:0">${L("À faire maintenant", "To do now")}</div>` + (acts.length ? acts.map((a) => `<div class="box soft k-${a.key}" style="padding:12px 14px;margin-bottom:10px"><div style="font-size:14px;font-weight:600">${esc(LA(a.title))}${a.amount > 0 ? " · " + mdot(a.amount) : ""}</div>
-    <p class="zfoot" style="text-align:left;margin:4px 0 10px">${esc(LA(a.why))}</p><button class="pb" style="width:100%;padding:10px;font-size:14px" data-a="advgo" data-id="${a.key}">${esc(LA(a.cta))}</button></div>`).join("") : `<p class="zfoot" style="text-align:left;margin:0 0 6px">${L("Rien d’urgent : tes engagements sont à jour.", "Nothing urgent: your commitments are up to date.")}</p>`) + `<div class="hl">${L("Les jauges", "The gauges")}</div>`;
+  const todo = `<div class="hl" style="margin-top:0">${L("À faire maintenant", "To do now")}</div>` + (acts.length ? acts.map((a) => `<div class="todo"><div class="todo-t">${esc(LA(a.title))}${a.amount > 0 ? " · " + mdot(a.amount) : ""}</div>
+    <p class="todo-w">${esc(LA(a.why))}</p><button class="todo-b" data-a="advgo" data-id="${a.key}">${esc(LA(a.cta))}</button></div>`).join("") : `<p class="zfoot" style="text-align:left;margin:0 0 6px">${L("Rien d’urgent : tes engagements sont à jour.", "Nothing urgent: your commitments are up to date.")}</p>`) + `<div class="hl">${L("Les jauges", "The gauges")}</div>`;
   sheet(`<h3 class="st">${L("Santé financière", "Financial health")}</h3>${todo}
     <p class="ss">${L("Trois jauges, chacune se lit seule : aucun score global.", "Three gauges, each read on its own: no overall score.")}</p>
     ${gauge(L("Liquidité", "Liquidity"), l.value === null ? "—" : l.value + " " + L("mois", "mo"), l.value === null ? 0 : Math.min(100, l.value / l.target * 100), l.level, `${mdot(l.liquid)} ÷ ${mdot(l.monthlyOut)} ${L("par mois", "per month")}`, H.liquidity.formula)}
@@ -4905,17 +4914,30 @@ function msgSection(kind) {
   if (!ms.length) return "";
   return `<div class="sx"><span>${L("Messages reçus", "Messages received")}</span><span>${ms.length}</span></div><div class="box" style="padding:4px 0;margin-bottom:12px">${ms.map(msgRow).join("")}</div>`;
 }
-function msgListSheet(showDone) {
+const MSG_ICO = {
+  pay: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
+  claim: '<path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/>',
+  reopen: '<path d="M10 14a4 4 0 005.7 0l2.6-2.6a4 4 0 00-5.7-5.7L11.5 6.8"/><path d="M14 10a4 4 0 00-5.7 0L5.7 12.6a4 4 0 005.7 5.7l1.1-1.1"/>',
+  shop: '<circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 4h2.5l2.2 10.5h9.6L19.5 8H6.2"/>'
+};
+function msgCardRow(m, isNew) {
+  const t = msgTarget(m), note = noLrm(m.note), chip = isNew ? `<span class="mc-s n">${L("Nouveau", "New")}</span>` : `<span class="mc-s">${m.traite ? L("Traité", "Handled") : L("À traiter", "To handle")}</span>`;
+  return `<button class="mc ${isNew ? "new" : "old"}" data-a="msgopen" data-id="${m.id}"><span class="mc-i"><svg viewBox="0 0 24 24">${MSG_ICO[m.kind] || MSG_ICO.pay}</svg></span>
+    <span class="mc-b"><span class="mc-t">${esc(LA(msgHead(m, t)))}</span>${note && m.kind !== "shop" ? `<span class="mc-p">« ${esc(note)} »</span>` : ""}
+    <span class="mc-m"><span>${esc(t.nom || "")}${msgWhen(m) ? " · " + msgWhen(m) : ""}</span>${chip}</span></span></button>`;
+}
+function msgListSheet() {
   const all = (S.ms || []).filter((m) => msgTarget(m)).slice().sort((a, b) => String(b.creeLe).localeCompare(String(a.creeLe)));
-  const pend = all.filter((m) => !m.traite), done = all.filter((m) => m.traite).slice(0, 20);
+  const fresh = all.filter((m) => !m.lu && !m.traite), seen = all.filter((m) => m.lu || m.traite).slice(0, 30);
+  const grp = (title, list, isNew) => list.length ? `<div class="mg-h"><span>${title}</span><b>${list.length}</b></div>${list.map((m) => msgCardRow(m, isNew)).join("")}` : "";
   sheet(`<h3 class="st">${L("Messages", "Messages")}</h3><p class="ss">${L("Ce que tes destinataires t’ont écrit depuis leurs liens. Tu décides de la suite.", "What your recipients wrote from their links. You decide what happens next.")}</p>
-    ${pend.length ? `<div class="box" style="padding:4px 0">${pend.map(msgRow).join("")}</div>` : `<p class="zfoot" style="text-align:center;padding:18px 0">${L("Aucun message à traiter. Quand quelqu’un t’écrit depuis un lien partagé, il apparaît ici.", "No message to handle. When someone writes from a shared link, it shows up here.")}</p>`}
-    ${done.length ? (showDone ? `<div class="hl">${L("Déjà traités", "Already handled")}</div><div class="box" style="padding:4px 0;opacity:.8">${done.map(msgRow).join("")}</div>` : `<button class="inl" data-a="msghist">${L("Voir les messages traités", "See handled messages")} (${done.length}) →</button>`) : ""}
+    ${all.length ? grp(L("Nouveaux", "New"), fresh, true) + grp(L("Déjà consultés", "Already seen"), seen, false) : `<p class="zfoot" style="text-align:center;padding:22px 0">${L("Aucun message pour l’instant. Quand quelqu’un t’écrit depuis un lien partagé, il apparaît ici.", "No message yet. When someone writes from a shared link, it shows up here.")}</p>`}
     <div class="two"><button class="pp" data-a="close">${L("Fermer", "Close")}</button></div>`);
 }
 function msgDetail(id) {
   const m = (S.ms || []).find((x) => x.id === id), t = m && msgTarget(m);
   if (!m || !t) return msgListSheet();
+  if (!m.lu && !m.traite) { m.lu = true; sync("saveMessage", { id: m.id, lu: true }); render(); }
   const note = noLrm(m.note), nm = noLrm(m.nom), act = m.kind === "reopen" ? L("Repartager", "Share again") : m.kind === "claim" ? L("Régler", "Pay") : m.kind === "shop" ? L("Ajouter", "Add") : L("Enregistrer", "Record");
   const go = t.kind === "d" ? L("Voir la dette", "View the debt") : t.kind === "g" ? L("Voir l’objectif", "View the goal") : L("Voir les courses", "View shopping");
   sheet(`<h3 class="st">${esc(LA(msgHead(m, t)))}</h3><p class="ss">${nm ? esc(nm) + " · " : ""}${msgWhen(m)}${m.traite ? " · " + L("traité", "handled") : ""}</p>
@@ -4943,8 +4965,8 @@ function msgView(m) {
   else { S.tab = "shop"; closeSheet(); render(); scrollTo(0, 0); }
 }
 const pillsRow = () => {
-  const warn = Engine.nextActions(advCtx()).some((a) => a.key === "late" || a.key === "tension"), n = pendMsgs().length;
-  return `<div class="hpills"><button class="hp" data-a="health">${L("Santé", "Health")}${warn ? '<i class="hpd"></i>' : ""}</button><button class="hp" data-a="sts">${L("Prévision", "Forecast")}</button><button class="hp" data-a="msglist">${L("Messages", "Messages")}${n ? `<i class="hpn">${n}</i>` : ""}</button></div>`;
+  const n = pendMsgs().filter((m) => !m.lu).length;
+  return `<div class="hpills"><button class="hp" data-a="health">${L("Santé", "Health")}</button><button class="hp" data-a="sts">${L("Prévision", "Forecast")}</button><button class="hp" data-a="msglist">${L("Messages", "Messages")}${n ? `<i class="hpn">${n}</i>` : ""}</button></div>`;
 };
 
 const STS_WHY = {
@@ -6154,14 +6176,15 @@ document.addEventListener("click", (e) => {
       sync("setDeleted", "exp", e.id, false);
       render();
     });
-  } else if (a === "showLoans") {
+  } else if (a === "accback") accSheet();
+  else if (a === "showLoans") {
     const loans = S.items.filter(i => i.type === "DETTE" && !st(i).solde && (i.emprunt === true || i.emprunt === "true") && i.compteEmprunt === id);
     sheet(`<h3 class="st">Emprunts li\xE9s \xE0 ce compte</h3><p class="ss">Dettes marqu\xE9es comme emprunt sur ce compte</p>
       <div style="margin-top:12px">${loans.map(i => {
         const s = st(i);
         return `<button class="r" data-a="debt" data-id="${i.id}"><span class="grow"><b>${esc(i.nom)}</b><small>Reste ${num(s.reste)}</small></span><span class="rt"><b class="rd">${num(s.reste)}</b></span></button>`;
       }).join("") || '<div class="empty">Aucune dette marqu\xE9e comme emprunt</div>'}</div>
-      <div class="two one" style="margin-top:16px"><button class="pb" data-a="close">Fermer</button></div>`);
+      <div class="two one" style="margin-top:16px"><button class="pb" data-a="accback">${L("Retour", "Back")}</button></div>`);
   } else if (a === "em") {
     const d = new Date(S.em.y, S.em.m + +D.d, 1);
     S.em = { y: d.getFullYear(), m: d.getMonth() };
