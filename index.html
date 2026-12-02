@@ -2520,6 +2520,13 @@ body.srting{overscroll-behavior:none;cursor:grabbing}
 .advc{box-shadow:inset 3px 0 0 var(--a,transparent)}
 .advc.k-late{--a:var(--c-dt)}.advc.k-tension,.advc.k-pending,.advc.k-soon{--a:var(--c-dep)}.advc.k-alloc,.advc.k-dime,.advc.k-goal{--a:var(--c-epa)}.advc.k-msg{--a:var(--c-shop)}
 .sumln::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--c-epa)}
+/* lot 7 : accueil simplifié, sélecteurs et repères de messages */
+.hpills{display:flex;justify-content:center;gap:10px;margin:2px 0 20px}
+.hp{position:relative;border:1.5px solid var(--ink);border-radius:999px;padding:9px 17px;font-size:14px;font-weight:600;background:transparent;color:var(--ink)}
+.hpn{margin-left:7px;background:var(--c-shop);color:#fff;border-radius:99px;font-size:11px;padding:1px 6px;font-style:normal}
+.hpd{position:absolute;top:-2px;right:-2px;width:9px;height:9px;border-radius:50%;background:var(--c-dt)}
+.mbd{display:inline-block;margin-left:8px;font-style:normal;font-size:11px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--c-shop);color:#fff;vertical-align:1px}
+.box.k-late{box-shadow:inset 3px 0 0 var(--c-dt)}.box.k-tension,.box.k-pending,.box.k-soon{box-shadow:inset 3px 0 0 var(--c-dep)}.box.k-alloc,.box.k-dime,.box.k-goal{box-shadow:inset 3px 0 0 var(--c-epa)}
 </style>
 </head>
 <body><div id="app"></div><div id="fab"></div><div id="ov"></div><div id="sh"></div><div id="toast"></div>
@@ -3430,7 +3437,7 @@ const PR = { HAUTE: 3, NORMALE: 2, BASSE: 1 }, PRL = { HAUTE: "Haute", NORMALE: 
 function drow(i, tag) {
   const s = st(i), u = due(i), w = W(i);
   const sub = s.solde ? "Sold\xE9e" : u ? dueTxt(u) : i.echeance ? late(i) ? '<span class="rd">Date limite d\xE9pass\xE9e</span>' : "Avant le " + fdate(i.echeance) : "Paiement libre";
-  return `<button class="cr" data-a="debt" data-id="${i.id}"${s.solde ? "" : ` data-sid="${i.id}" data-k="item"`}>${av(i, 42)}<span class="grow"><b>${esc(i.nom)}</b><small>${tag ? isC(i) ? "\xC0 recevoir \xB7 " : "\xC0 payer \xB7 " : ""}${sub}${prTag(i) ? " \xB7 " + prTag(i) : ""}${i.emprunt === true || i.emprunt === "true" ? " \xB7 " + L("Emprunt", "Loan") + (acOf(i.compteEmprunt) ? " " + esc(acOf(i.compteEmprunt).nom) : "") : ""}</small></span><span class="rt"><b>${num(s.solde ? i.montant : s.reste)}</b><small>${s.solde ? w.done : u ? num(u.amount) + (isC(i) ? " attendu" : " d\xFB") : "sur " + num(i.montant)}</small></span></button>`;
+  return `<button class="cr" data-a="debt" data-id="${i.id}"${s.solde ? "" : ` data-sid="${i.id}" data-k="item"`}>${av(i, 42)}<span class="grow"><b>${esc(i.nom)}${msgBadge("d:" + i.id)}</b><small>${tag ? isC(i) ? "\xC0 recevoir \xB7 " : "\xC0 payer \xB7 " : ""}${sub}${prTag(i) ? " \xB7 " + prTag(i) : ""}${i.emprunt === true || i.emprunt === "true" ? " \xB7 " + L("Emprunt", "Loan") + (acOf(i.compteEmprunt) ? " " + esc(acOf(i.compteEmprunt).nom) : "") : ""}</small></span><span class="rt"><b>${num(s.solde ? i.montant : s.reste)}</b><small>${s.solde ? w.done : u ? num(u.amount) + (isC(i) ? " attendu" : " d\xFB") : "sur " + num(i.montant)}</small></span></button>`;
 }
 const sorted = () => S.tx.filter((t) => itemOf(t.itemId)).sort((a, b) => (b.date + b.creeLe).localeCompare(a.date + a.creeLe));
 const mkey = (y, m) => y + "-" + String(m + 1).padStart(2, "0");
@@ -3690,11 +3697,12 @@ function accueil() {
   const card = (t, v, k, extra, badge, cls) => `<button class="hcard ${cls || ""}" data-a="hgo" data-t="${k}"><div class="hct">${t}</div><div class="hcv"><span class="am2">${dot(v)}</span>${CHEVR}${badge || ""}</div>${extra || ""}</button>`;
   return `<div class="hmx ${S.hide ? "hid" : ""}"><div class="hbar"><button class="hbtn" data-a="hide" aria-label="${S.hide ? "Afficher" : "Masquer"} les montants">${SVG(S.hide ? EYEOFF : EYE)}</button><div class="hbr"><button class="hbtn dark" data-a="zbb" aria-label="Plan d\u2019allocation ZBB">${ZBBICO}${h.un > 0 ? '<i class="dotb"></i>' : ""}</button><button class="hbtn" data-a="gear" aria-label="R\xE9glages">${SVG(IC.gear)}</button></div></div>
   <div class="hsc"><div class="hbub${pop}" id="cb" data-a="sts"><span>${m[CM]}</span></div><button class="hadvb" data-a="cow" aria-label="Conseil suivant">${ADV}</button></div>
-  ${sumLine()}${advCard()}
+  ${sumLine()}
   <div class="hpickw"><button class="hpill" data-a="hsel">${HL[hk] || "D\xE9penses"}${SVG(CHEV)}</button></div>
   <div class="hamt${+ha > 0 ? " on" : ""}"><input id="h_amt" type="number" inputmode="decimal" placeholder="0" value="${esc(ha)}" style="width:${Math.max(1.2, String(ha).length + 0.2)}ch;font-size:${hfs(String(ha).length)}px"><em>${esc(S.set.devise)}</em><button class="hplus" data-a="hadd" aria-label="Ajouter">+</button></div>
+  ${pillsRow()}
   <div class="hcards">${card("Dettes", h.rD, "debts", "", h.nl ? `<i class="hbadge" aria-label="${h.nl} en retard">${h.nl}</i>` : "", "dt c-dt")}
-  ${card("D\xE9penses", h.spent, "DEP", "", "", "c-dep")}${card("Revenus", h.inc, "REV", "", "", "c-rev")}${card("\xC9pargne", h.sav, "EPA", "", "", "c-epa")}${card("Courses", h.shV, "SHOP", "", "", "c-shop")}</div>
+  ${card("D\xE9penses", h.spent, "DEP", "", "", "c-dep")}${card("Revenus", h.inc, "REV", "", "", "c-rev")}${card("\xC9pargne", h.sav, "EPA", "", "", "c-epa")}${card("Courses", h.shV, "SHOP", "", pendMsgs("s").length ? `<i class="hbadge" style="background:var(--c-shop)" aria-label="propositions">${pendMsgs("s").length}</i>` : "", "c-shop")}</div>
   
   </div>`;
 }
@@ -4200,17 +4208,6 @@ function healthData() {
   });
 }
 
-function advCard() {
-  const a = Engine.nextActions(advCtx())[0];
-  const amt = a && a.amount > 0 ? ` <b class="am2">${mdot(a.amount)}</b>` : "";
-  return `<div class="advc ${a ? "k-" + a.key : ""}">
-    <small>${L("À faire maintenant", "Do this now")}</small>
-    <div class="adt">${a ? esc(LA(a.title)) + amt : L("Rien d’urgent", "Nothing urgent")}</div>
-    <p${a && a.key === "msg" ? ' class="clamp"' : ""}>${a ? esc(LA(a.why)) : L("Tes engagements sont à jour. Garde le cap.", "Your commitments are up to date. Keep going.")}</p>
-    <div class="two">${a && a.key === "msg" ? `<button class="pb" data-a="msgskip" data-id="${a.mid}">${L("Ignorer", "Dismiss")}</button>` : `<button class="pb" data-a="health">${L("Santé", "Health")}</button>`}${a ? `<button class="pp" data-a="advgo" data-id="${a.key}">${esc(LA(a.cta))}</button>` : ""}</div>
-  </div>`;
-}
-
 function advGo(key) {
   const a = Engine.nextActions(advCtx()).find((x) => x.key === key);
   if (!a) return render();
@@ -4229,7 +4226,10 @@ function healthSheet() {
     <div class="mid" style="padding:6px 0"><div style="font-size:24px;font-weight:700">${big}</div><div class="bar"><i style="width:${pct}%"></i></div><div class="cap2">${line}</div></div>
     <p class="zfoot" style="margin:0">${L("Formule", "Formula")} : ${esc(LA(formula))}</p></div>`;
   const l = H.liquidity, d = H.debts, f = H.fund;
-  sheet(`<h3 class="st">${L("Santé financière", "Financial health")}</h3>
+  const acts = Engine.nextActions(advCtx()).filter((a) => a.key !== "msg").slice(0, 4);
+  const todo = `<div class="hl" style="margin-top:0">${L("À faire maintenant", "To do now")}</div>` + (acts.length ? acts.map((a) => `<div class="box soft k-${a.key}" style="padding:12px 14px;margin-bottom:10px"><div style="font-size:14px;font-weight:600">${esc(LA(a.title))}${a.amount > 0 ? " · " + mdot(a.amount) : ""}</div>
+    <p class="zfoot" style="text-align:left;margin:4px 0 10px">${esc(LA(a.why))}</p><button class="pb" style="width:100%;padding:10px;font-size:14px" data-a="advgo" data-id="${a.key}">${esc(LA(a.cta))}</button></div>`).join("") : `<p class="zfoot" style="text-align:left;margin:0 0 6px">${L("Rien d’urgent : tes engagements sont à jour.", "Nothing urgent: your commitments are up to date.")}</p>`) + `<div class="hl">${L("Les jauges", "The gauges")}</div>`;
+  sheet(`<h3 class="st">${L("Santé financière", "Financial health")}</h3>${todo}
     <p class="ss">${L("Trois jauges, chacune se lit seule : aucun score global.", "Three gauges, each read on its own: no overall score.")}</p>
     ${gauge(L("Liquidité", "Liquidity"), l.value === null ? "—" : l.value + " " + L("mois", "mo"), l.value === null ? 0 : Math.min(100, l.value / l.target * 100), l.level, `${mdot(l.liquid)} ÷ ${mdot(l.monthlyOut)} ${L("par mois", "per month")}`, H.liquidity.formula)}
     ${gauge(L("Dettes", "Debts"), d.pct === null ? L("Aucune", "None") : d.pct + " %", d.pct || 0, d.level, d.pct === null ? L("Aucune dette en cours", "No debt at the moment") : `${mdot(d.done)} ${L("remboursés sur", "repaid of")} ${mdot(d.total)}`, d.formula)}
@@ -4887,6 +4887,66 @@ async function pollMsgs() {
   } catch (e) {}
 }
 
+/* ===================================================================
+   MESSAGES : liste, détail, repères dans les catégories (dettes, objectifs, courses)
+   =================================================================== */
+const msgBadge = (ref) => { const n = msgsForRef(ref).length; return n ? `<i class="mbd">${n > 1 ? n + " " + L("messages", "messages") : L("Message", "Message")}</i>` : ""; };
+const pendMsgs = (kind) => (S.ms || []).filter((m) => !m.traite && msgTarget(m) && (!kind || msgTarget(m).kind === kind));
+const msgWhen = (m) => (String(m.creeLe || "").slice(0, 10) ? fdate(String(m.creeLe).slice(0, 10)) : "");
+
+function msgRow(m) {
+  const t = msgTarget(m), note = noLrm(m.note).slice(0, 70);
+  return `<button class="mr" data-a="msgopen" data-id="${m.id}" style="align-items:flex-start;gap:10px"><span style="flex:1;text-align:left"><b style="display:block;font-size:14px;font-weight:600">${esc(LA(msgHead(m, t)))}</b>
+    <small class="zfoot" style="display:block;text-align:left;margin:2px 0 0">${note && m.kind !== "shop" ? "« " + esc(note) + " » · " : ""}${msgWhen(m)}</small></span>${CHEVR}</button>`;
+}
+/* bloc « Messages reçus » placé en haut d'une catégorie */
+function msgSection(kind) {
+  const ms = pendMsgs(kind);
+  if (!ms.length) return "";
+  return `<div class="sx"><span>${L("Messages reçus", "Messages received")}</span><span>${ms.length}</span></div><div class="box" style="padding:4px 0;margin-bottom:12px">${ms.map(msgRow).join("")}</div>`;
+}
+function msgListSheet(showDone) {
+  const all = (S.ms || []).filter((m) => msgTarget(m)).slice().sort((a, b) => String(b.creeLe).localeCompare(String(a.creeLe)));
+  const pend = all.filter((m) => !m.traite), done = all.filter((m) => m.traite).slice(0, 20);
+  sheet(`<h3 class="st">${L("Messages", "Messages")}</h3><p class="ss">${L("Ce que tes destinataires t’ont écrit depuis leurs liens. Tu décides de la suite.", "What your recipients wrote from their links. You decide what happens next.")}</p>
+    ${pend.length ? `<div class="box" style="padding:4px 0">${pend.map(msgRow).join("")}</div>` : `<p class="zfoot" style="text-align:center;padding:18px 0">${L("Aucun message à traiter. Quand quelqu’un t’écrit depuis un lien partagé, il apparaît ici.", "No message to handle. When someone writes from a shared link, it shows up here.")}</p>`}
+    ${done.length ? (showDone ? `<div class="hl">${L("Déjà traités", "Already handled")}</div><div class="box" style="padding:4px 0;opacity:.8">${done.map(msgRow).join("")}</div>` : `<button class="inl" data-a="msghist">${L("Voir les messages traités", "See handled messages")} (${done.length}) →</button>`) : ""}
+    <div class="two"><button class="pp" data-a="close">${L("Fermer", "Close")}</button></div>`);
+}
+function msgDetail(id) {
+  const m = (S.ms || []).find((x) => x.id === id), t = m && msgTarget(m);
+  if (!m || !t) return msgListSheet();
+  const note = noLrm(m.note), nm = noLrm(m.nom), act = m.kind === "reopen" ? L("Repartager", "Share again") : m.kind === "claim" ? L("Régler", "Pay") : m.kind === "shop" ? L("Ajouter", "Add") : L("Enregistrer", "Record");
+  const go = t.kind === "d" ? L("Voir la dette", "View the debt") : t.kind === "g" ? L("Voir l’objectif", "View the goal") : L("Voir les courses", "View shopping");
+  sheet(`<h3 class="st">${esc(LA(msgHead(m, t)))}</h3><p class="ss">${nm ? esc(nm) + " · " : ""}${msgWhen(m)}${m.traite ? " · " + L("traité", "handled") : ""}</p>
+    ${note && m.kind !== "shop" ? `<div class="box" style="padding:14px 16px"><p style="margin:0;white-space:pre-wrap;text-align:left">${esc(note)}</p></div>` : ""}
+    ${m.kind === "shop" && m.montant > 1 ? `<div class="box"><div class="kv"><span>${L("Quantité", "Quantity")}</span><b>${m.montant}</b></div></div>` : ""}
+    <button class="inl" data-a="msgview" data-id="${m.id}">${go} →</button>
+    <div class="two">${m.traite ? `<button class="pb" data-a="msglist">${L("Retour", "Back")}</button>` : `<button class="pb" data-a="msgskip2" data-id="${m.id}">${L("Ignorer", "Dismiss")}</button><button class="pp" data-a="msgact" data-id="${m.id}">${act}</button>`}</div>`);
+}
+function shopAddFrom(m) {
+  const o = { id: uid(), nom: noLrm(m.note), qte: m.montant > 1 ? String(m.montant) : "", prix: 0, freq: 0, lastBought: "", priorite: "NORMALE", date: today(), creeLe: rcNow() };
+  S.shop.push(o); sync("saveShop", o); msgDone(m); render(); toast(L("Course ajoutée", "Item added"));
+}
+function msgAct(m) {
+  const i = msgItem(m);
+  if (m.kind === "shop") { shopAddFrom(m); return msgListSheet(); }
+  msgDone(m); render();
+  if (m.kind === "reopen") shareSheet(msgRef(m));
+  else if (i) payForm(i.id, m.total ? st(i).reste : m.montant);
+  else msgListSheet();
+}
+function msgView(m) {
+  const t = msgTarget(m);
+  if (t.kind === "d") detail(t.id);
+  else if (t.kind === "g") goalSheet(t.id);
+  else { S.tab = "shop"; closeSheet(); render(); scrollTo(0, 0); }
+}
+const pillsRow = () => {
+  const warn = Engine.nextActions(advCtx()).some((a) => a.key === "late" || a.key === "tension"), n = pendMsgs().length;
+  return `<div class="hpills"><button class="hp" data-a="health">${L("Santé", "Health")}${warn ? '<i class="hpd"></i>' : ""}</button><button class="hp" data-a="sts">${L("Prévision", "Forecast")}</button><button class="hp" data-a="msglist">${L("Messages", "Messages")}${n ? `<i class="hpn">${n}</i>` : ""}</button></div>`;
+};
+
 const STS_WHY = {
   dime: ["10 % de tes revenus du mois, jamais touch\xE9e", "10% of this month\u2019s income, never touched"],
   dettes: ["\xC9ch\xE9ances dues, ou ton allocation si elle est plus haute", "Due payments, or your allocation if higher"],
@@ -5008,12 +5068,12 @@ function goalsHtml() {
   const card = (g) => {
     const p = Engine.goalProgress(S, g, T);
     return `<button class="gcard" data-a="goal" data-id="${g.id}"${g.builtin ? "" : ` data-sid="${g.id}" data-k="go"`}>
-      <div class="gtop"><b>${esc(goalName(g))}</b><span>${mdot(p.saved)} / ${dot(g.cible)}</span></div>
+      <div class="gtop"><b>${esc(goalName(g))}${msgBadge("g:" + g.id)}</b><span>${mdot(p.saved)} / ${dot(g.cible)}</span></div>
       <div class="prt"><i style="width:${p.pct}%;background:${p.status === "ACHETE" ? "var(--cl)" : "var(--c1)"}"></i></div>
       <small>${esc(goalSub(g, p))}${p.late ? ` \xB7 <span class="rd">${L("date d\xE9pass\xE9e", "date passed")}</span>` : ""}</small>
     </button>`;
   };
-  return `<div class="sx"><span>${L("Objectifs", "Goals")}</span><button class="inl" style="margin:0" data-a="goalnew">+ ${L("Objectif", "Goal")}</button></div>
+  return `${msgSection("g")}<div class="sx"><span>${L("Objectifs", "Goals")}</span><button class="inl" style="margin:0" data-a="goalnew">+ ${L("Objectif", "Goal")}</button></div>
     ${all.map(card).join("")}
     <button class="bnr" data-a="gate">${L("Puis-je l\u2019acheter ?", "Can I buy it?")} \u2192</button>
     ${S.go.length > 1 ? DRAGHINT() : ""}
@@ -5403,7 +5463,7 @@ function debtsList() {
       <span><b class="am2">${cmp(v)}</b><small>${esc(S.set.devise)}</small></span>
     </button>`;
   const body = all.length ? debtSection("En retard", late_, mdot(sum(late_, amt)), "late") + debtSection("\xC0 venir", soon, mdot(sum(soon, amt))) + debtSection("Paiement libre", free, mdot(sum(free, (i) => st(i).reste))) + debtSection("Sold\xE9", done, mdot(sum(done, (i) => i.montant))) : `<div class="empty">Aucune ${S.sens === "DETTE" ? "dette" : "cr\xE9ance"}.<br>Appuie sur + pour en ajouter une.</div>`;
-  return `<div class="dcards ${S.hide ? "hid" : ""}">${card("DETTE", "Tu dois", k.rD)}${card("CREANCE", "On te doit", k.rC)}</div>${body}${all.length > 1 ? DRAGHINT() : ""}`;
+  return `<div class="dcards ${S.hide ? "hid" : ""}">${card("DETTE", "Tu dois", k.rD)}${card("CREANCE", "On te doit", k.rC)}</div>${msgSection("d")}${body}${all.length > 1 ? DRAGHINT() : ""}`;
 }
 
 function debtMsgs(k) {
@@ -5638,7 +5698,7 @@ function shopTab() {
     const i = x.i;
     return `<div class="cr"${on ? "" : ` data-sid="${i.id}" data-k="shop"`}><button class="rk ${on ? "on" : ""}" data-a="${act}" data-id="${i.id}" aria-label="${on ? "D\xE9cocher" : "Cocher"}"></button><button class="grow" data-a="shop" data-id="${i.id}" style="text-align:left"><b>${esc(i.nom)}</b><small>${extra}${prTag(i) ? " \xB7 " + prTag(i) : ""}</small></button>${pr(i)}</div>`;
   };
-  return `<div class="pcard" style="position:relative">${SHBTN("s:all").replace('class="gtool"', 'class="gtool" style="position:absolute;top:12px;right:12px"')}<div class="pbig">${dot(est)}<em>${esc(S.set.devise)}</em></div><div class="psub">${due2.length} article${due2.length > 1 ? "s" : ""} \xE0 acheter. Un article coch\xE9 est ajout\xE9 \xE0 tes d\xE9penses.</div>${shopCal()}</div>${shopProps()}` + (due2.length ? `<div class="sx"><span>\xC0 acheter</span><span>${mdot(est)}</span></div>` + due2.map((x) => {
+  return `${shopProps()}<div class="pcard" style="position:relative">${SHBTN("s:all").replace('class="gtool"', 'class="gtool" style="position:absolute;top:12px;right:12px"')}<div class="pbig">${dot(est)}<em>${esc(S.set.devise)}</em></div><div class="psub">${due2.length} article${due2.length > 1 ? "s" : ""} \xE0 acheter. Un article coch\xE9 est ajout\xE9 \xE0 tes d\xE9penses.</div>${shopCal()}</div>` + (due2.length ? `<div class="sx"><span>\xC0 acheter</span><span>${mdot(est)}</span></div>` + due2.map((x) => {
     const dl = dbt(x.n, T);
     return row(x, false, "buy", sub(x.i) + (dl > 0 ? ` \xB7 <span class="rd">en retard de ${dl} j</span>` : ""));
   }).join("") : '<div class="empty" style="padding:28px 20px">Rien \xE0 acheter pour l\u2019instant.</div>') + (chk.length ? `<div class="sx"><span>Article${chk.length > 1 ? "s" : ""} coch\xE9${chk.length > 1 ? "s" : ""}</span><span>${mdot(sum(chk, (x) => +x.i.prix || 0))}</span></div>` + chk.map((x) => row(x, true, "unbuy", (x.i.expId ? "Dans les d\xE9penses \xB7 " : "") + (x.n ? "Prochain achat " + fdate(x.n) : "Termin\xE9"))).join("") : "") + (later.length ? `<div class="sx"><span>Courses termin\xE9es</span><span>${later.length}</span></div>` + later.map((x) => {
@@ -6169,7 +6229,13 @@ document.addEventListener("click", (e) => {
   else if (a === "tonrec") tonRec(id);
   else if (a === "tondel") tonDel(id);
   else if (a === "propno") { const m = S.ms.find((x) => x.id === id); if (m) { msgDone(m); render(); } }
-  else if (a === "propok") { const m = S.ms.find((x) => x.id === id); if (m) { const o = { id: uid(), nom: noLrm(m.note), qte: m.montant > 1 ? String(m.montant) : "", prix: 0, freq: 0, lastBought: "", priorite: "NORMALE", date: today(), creeLe: rcNow() }; S.shop.push(o); sync("saveShop", o); msgDone(m); render(); toast(L("Course ajoutée", "Item added")); } }
+  else if (a === "propok") { const m = S.ms.find((x) => x.id === id); if (m) shopAddFrom(m); }
+  else if (a === "msglist") msgListSheet();
+  else if (a === "msghist") msgListSheet(true);
+  else if (a === "msgopen") msgDetail(id);
+  else if (a === "msgview") { const m = S.ms.find((x) => x.id === id); if (m && msgTarget(m)) msgView(m); }
+  else if (a === "msgskip2") { const m = S.ms.find((x) => x.id === id); if (m) { msgDone(m); render(); msgListSheet(); toast(L("Message ignoré", "Message dismissed")); } }
+  else if (a === "msgact") { const m = S.ms.find((x) => x.id === id); if (m) msgAct(m); }
   else if (a === "msgskip") { const m = S.ms.find((x) => x.id === id); if (m) { msgDone(m); render(); toast(L("Message ignoré", "Message dismissed")); } }
   else if (a === "msgread") { const m = S.ms.find((x) => x.id === id); if (m) { const t = msgTarget(m); msgDone(m); render(); t && t.kind === "d" ? detail(t.id) : t ? goalSheet(t.id) : closeSheet(); } }
   else if (a === "msgdo") { const m = S.ms.find((x) => x.id === id); if (m) { const i = msgItem(m); msgDone(m); if (m.kind === "reopen") shareSheet(msgRef(m)); else if (i) payForm(i.id, m.total ? st(i).reste : m.montant); } }
