@@ -2537,6 +2537,178 @@ body.srting{overscroll-behavior:none;cursor:grabbing}
 .mc-m{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--mu);margin-top:5px}
 .mc-s{flex:none;font-size:11px;font-weight:600;padding:2px 9px;border-radius:99px;background:var(--soft);color:var(--ink)}
 .mc-s.n{background:var(--ink);color:var(--bg)}
+
+/* ===== Carte résumé expandable + overlay immersif ===== */
+.sumcard {
+  background: var(--bg);
+  border-radius: 22px;
+  padding: 16px 18px;
+  margin: 12px 0 4px;
+  box-shadow: 0 4px 18px rgba(0,0,0,.06);
+  border: 1px solid var(--ln);
+  text-align: left;
+}
+.sumcard .sm-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+}
+.sumcard .sm-lab {
+  font-size: 12px;
+  color: var(--mu);
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.sumcard .sm-amt {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -1px;
+  line-height: 1.15;
+  margin-top: 2px;
+}
+.sumcard .sm-insight {
+  font-size: 13px;
+  margin-top: 6px;
+  line-height: 1.35;
+  color: var(--gr);
+  font-weight: 500;
+}
+.sumcard .sm-insight.warn { color: var(--am); }
+.sumcard .sm-insight.bad { color: var(--rd); }
+.sumcard .sm-chev {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--soft);
+  display: grid;
+  place-items: center;
+  flex: none;
+  transition: transform .2s;
+}
+.sumcard.open .sm-chev { transform: rotate(180deg); }
+.sumcard .sm-body {
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height .28s ease;
+}
+.sumcard.open .sm-body { max-height: 420px; }
+.sumcard .sm-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 0;
+  border-top: 1px solid var(--ln);
+  text-align: left;
+}
+.sumcard .sm-row:first-child { border-top: 0; margin-top: 8px; }
+.sumcard .sm-ic {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  flex: none;
+  background: var(--soft);
+}
+.sumcard .sm-row b { display: block; font-weight: 600; font-size: 14px; }
+.sumcard .sm-row small { color: var(--mu); font-size: 12px; }
+.sumcard .sm-pct { margin-left: auto; font-weight: 600; font-size: 14px; color: var(--mu); }
+.sumcard .sm-arrow { color: var(--mu); font-size: 16px; margin-left: 6px; }
+
+#imsum {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  padding: calc(12px + var(--st)) 24px calc(24px + var(--sb));
+  max-width: 520px;
+  margin: 0 auto;
+  left: 0; right: 0;
+  transform: translateY(105%);
+  transition: transform .32s ease;
+}
+#imsum.on { transform: none; }
+.im-top {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+.im-x {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--soft);
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  color: var(--mu);
+}
+.im-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: left;
+  padding: 0 4px 24px;
+}
+.im-kicker {
+  font-size: 14px;
+  color: var(--mu);
+  margin-bottom: 18px;
+}
+.im-title {
+  font-size: clamp(26px, 7vw, 34px);
+  font-weight: 700;
+  letter-spacing: -1px;
+  line-height: 1.2;
+  margin: 0 0 12px;
+}
+.im-title .am2 { color: var(--ink); }
+.im-sub {
+  font-size: 15px;
+  color: var(--mu);
+  line-height: 1.45;
+  margin-bottom: 28px;
+}
+.im-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 28px;
+}
+.im-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  font-size: 15px;
+  border-bottom: 1px solid var(--ln);
+}
+.im-list li:last-child { border-bottom: 0; }
+.im-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+  flex: none;
+}
+.im-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: auto;
+}
+.im-actions .pp, .im-actions .pb {
+  padding: 16px;
+  border-radius: 30px;
+  font-weight: 600;
+}
 </style>
 </head>
 <body><div id="app"></div><div id="fab"></div><div id="ov"></div><div id="sh"></div><div id="toast"></div>
@@ -3241,7 +3413,7 @@ var Engine = (function () {
 })();
 </script>
 <script>
-const _n = /* @__PURE__ */ new Date(), S = { items: [], tx: [], set: { devise: "FCFA", nom: "" }, tab: "home", sens: "DETTE", sd: false, exp: [], tr: [], al: [], rc: [], go: [], shop: [], acc: [], ca: "ALL", dv: "list", hk: "DEP", ha: "", ao: false, hide: false, cp: 1, bm: "month", bw: 0, bf: "ALL", hv: "ov", hm: 0, rl: 12, em: { y: _n.getFullYear(), m: _n.getMonth() }, cal: { y: _n.getFullYear(), m: _n.getMonth(), sel: _n.getDate() } };
+const _n = /* @__PURE__ */ new Date(), S = { items: [], tx: [], set: { devise: "FCFA", nom: "" }, tab: "home", sens: "DETTE", sd: false, exp: [], tr: [], al: [], rc: [], go: [], shop: [], acc: [], ca: "ALL", dv: "list", hk: "DEP", ha: "", ao: false, hide: false, cp: 1, bm: "month", bw: 0, bf: "ALL", hv: "ov", hm: 0, rl: 12, sumOpen: false, em: { y: _n.getFullYear(), m: _n.getMonth() }, cal: { y: _n.getFullYear(), m: _n.getMonth(), sel: _n.getDate() } };
 let P = {}, PLAN = "L";
 const $ = (s) => document.querySelector(s), uid = () => Math.random().toString(36).slice(2, 10);
 // === UTILITAIRES ===
@@ -3691,7 +3863,7 @@ function accueil() {
   CM = CM % m.length;
   const card = (t, v, k, extra, badge, cls) => `<button class="hcard ${cls || ""}" data-a="hgo" data-t="${k}"><div class="hct">${t}</div><div class="hcv"><span class="am2">${dot(v)}</span>${CHEVR}${badge || ""}</div>${extra || ""}</button>`;
   return `<div class="hmx ${S.hide ? "hid" : ""}"><div class="hbar"><button class="hbtn" data-a="hide" aria-label="${S.hide ? "Afficher" : "Masquer"} les montants">${SVG(S.hide ? EYEOFF : EYE)}</button><div class="hbr"><button class="hbtn dark" data-a="zbb" aria-label="Plan d\u2019allocation ZBB">${ZBBICO}${h.un > 0 ? '<i class="dotb"></i>' : ""}</button><button class="hbtn" data-a="gear" aria-label="R\xE9glages">${SVG(IC.gear)}</button></div></div>
-  <div class="hsc"><div class="hbub${pop}" id="cb" data-a="sts"><span>${m[CM]}</span></div><button class="hadvb" data-a="cow" aria-label="Conseil suivant">${ADV}</button></div>
+  <div class="hsc"><div class="hbub${pop}" id="cb" data-a="imsum"><span>${m[CM]}</span></div><button class="hadvb" data-a="cow" aria-label="Conseil suivant">${ADV}</button></div>
   ${sumLine()}
   <div class="hpickw"><button class="hpill" data-a="hsel">${HL[hk] || "D\xE9penses"}${SVG(CHEV)}</button></div>
   <div class="hamt${+ha > 0 ? " on" : ""}"><input id="h_amt" type="number" inputmode="decimal" placeholder="0" value="${esc(ha)}" style="width:${Math.max(1.2, String(ha).length + 0.2)}ch;font-size:${hfs(String(ha).length)}px"><em>${esc(S.set.devise)}</em><button class="hplus" data-a="hadd" aria-label="Ajouter">+</button></div>
@@ -4298,17 +4470,125 @@ function simCash() {
 /* ===================================================================
    RÉSUMÉ DU JOUR
    =================================================================== */
-function sumLine() {
-  const T = today(), W = addDays(T, 7);
-  const dues = S.items.filter((i) => i.type === "DETTE").map(due).filter((u) => u && !u.next && u.amount > 0);
-  const tn = (S.to || []).map((t) => Engine.tontineState(t, S, T).next).filter(Boolean);
-  const sh = S.shop.map((i) => ({ i, n: sNext(i) })).filter((x) => x.n && x.i.lastBought !== T);
-  const r = Engine.daySummary({
-    late: advCtx().lateDebts.length, dueToday: dues.filter((u) => u.days === 0).length + tn.filter((x) => x.date <= T).length, dueWeek: dues.filter((u) => u.days >= 0 && u.days <= 7).length + tn.filter((x) => x.date <= W).length,
-    shopToday: sh.filter((x) => x.n <= T).length, shopHigh: sh.filter((x) => x.n <= T && tk(x.i) === "HAUTE").length, shopWeek: sh.filter((x) => x.n <= W).length
-  });
-  return `<button class="sumln"${r.go ? ` data-a="sumgo" data-id="${r.go}"` : ""}><span>${esc(LA(r.text))}</span>${r.go ? "›" : ""}</button>`;
+function sumMonthLabel() {
+  const n = new Date();
+  return n.toLocaleDateString(LOC(), { month: "long", year: "numeric" });
 }
+
+function catBreakdown() {
+  const ym = mkey(new Date().getFullYear(), new Date().getMonth());
+  const deps = S.exp.filter((e) => isDep(e) && String(e.date).slice(0, 7) === ym);
+  const total = sum(deps, (e) => e.montant) || 1;
+  const by = {};
+  deps.forEach((e) => {
+    const k = e.categorie || "AUTRE";
+    by[k] = (by[k] || 0) + (+e.montant || 0);
+  });
+  return Object.entries(by)
+    .map(([k, v]) => {
+      const meta = CATS[k] || CATS.AUTRE;
+      return { k, name: meta[0], icon: meta[1], color: meta[2], amt: v, pct: Math.round((v / total) * 100) };
+    })
+    .sort((a, b) => b.amt - a.amt);
+}
+
+function sumInsight(h) {
+  const n = new Date(), ym = mkey(n.getFullYear(), n.getMonth());
+  const prev = new Date(n.getFullYear(), n.getMonth() - 1, 1);
+  const pym = mkey(prev.getFullYear(), prev.getMonth());
+  const cur = h.spent || 0;
+  const old = sum(S.exp.filter((e) => isDep(e) && String(e.date).slice(0, 7) === pym), (e) => e.montant);
+  if (old > 0 && cur >= 0) {
+    const diff = Math.round(((old - cur) / old) * 100);
+    if (diff > 0) return { text: L(`Tu as dépensé ${diff} % de moins que le mois dernier`, `You spent ${diff}% less than last month`), cls: "" };
+    if (diff < 0) return { text: L(`Tu as dépensé ${-diff} % de plus que le mois dernier`, `You spent ${-diff}% more than last month`), cls: "warn" };
+  }
+  if (h.nl > 0) return { text: L(`${h.nl} échéance${h.nl > 1 ? "s" : ""} en retard`, `${h.nl} overdue due date${h.nl > 1 ? "s" : ""}`), cls: "bad" };
+  if (h.shN > 0) return { text: L(`${h.shN} article${h.shN > 1 ? "s" : ""} à acheter aujourd'hui`, `${h.shN} item${h.shN > 1 ? "s" : ""} to buy today`), cls: "warn" };
+  if (h.spent > 0) return { text: L("Dépenses du mois en cours", "Spending so far this month"), cls: "" };
+  return { text: L("Rien de noté ce mois-ci pour l'instant", "Nothing recorded this month yet"), cls: "" };
+}
+
+function sumCard() {
+  const h = homeStats();
+  const open = !!S.sumOpen;
+  const insight = sumInsight(h);
+  const cats = catBreakdown();
+  const rows = cats.length
+    ? cats.map((c) => `<button class="sm-row" data-a="sumcat" data-id="${c.k}"><span class="sm-ic" style="background:${c.color}22">${c.icon}</span><span class="grow"><b>${esc(c.name)}</b><small>${mdot(c.amt)} ${esc(S.set.devise)}</small></span><span class="sm-pct">${c.pct}%</span><span class="sm-arrow">›</span></button>`).join("")
+    : `<div class="sm-row"><span class="grow"><small>${L("Aucune dépense ce mois-ci", "No expenses this month")}</small></span></div>`;
+  return `<div class="sumcard${open ? " open" : ""}">
+    <button class="sm-top" data-a="sumtoggle" type="button">
+      <div>
+        <div class="sm-lab">${esc(sumMonthLabel())}</div>
+        <div class="sm-amt ${S.hide ? "hid" : ""}">${dot(h.spent)} <em style="font-size:14px;font-weight:500;color:var(--mu)">${esc(S.set.devise)}</em></div>
+        <div class="sm-insight ${insight.cls}">${esc(insight.text)}</div>
+      </div>
+      <span class="sm-chev" aria-hidden="true">∨</span>
+    </button>
+    <div class="sm-body">${rows}</div>
+  </div>`;
+}
+
+function immersiveSum() {
+  const h = homeStats();
+  const s = S.acc.length ? stsData() : null;
+  const name = (S.set.nom || "").trim();
+  const hello = name ? L(`Bonjour ${name}`, `Hi ${name}`) : L("Voici ton résumé", "Here's your summary");
+  const main = s
+    ? (s.short
+      ? L(`Tes engagements dépassent tes liquidités de <b class="am2">${shortN(s.short)}</b>.`, `Your commitments exceed your cash by <b class="am2">${shortN(s.short)}</b>.`)
+      : L(`Tu peux dépenser <b class="am2">${shortN(s.sts)}</b> sans toucher à tes engagements.`, `You can spend <b class="am2">${shortN(s.sts)}</b> without touching your commitments.`))
+    : L(`Tu as <b class="am2">${shortN(h.spent)}</b> de dépenses ce mois-ci.`, `You have <b class="am2">${shortN(h.spent)}</b> in spending this month.`);
+  const bullets = [];
+  if (h.nl > 0) bullets.push(L(`${h.nl} dette${h.nl > 1 ? "s" : ""} en retard`, `${h.nl} overdue debt${h.nl > 1 ? "s" : ""}`));
+  if (h.rD > 0) bullets.push(L(`${shortN(h.rD)} de dettes restantes`, `${shortN(h.rD)} of debts remaining`));
+  if (h.shN > 0) bullets.push(L(`${h.shN} course${h.shN > 1 ? "s" : ""} à faire`, `${h.shN} shopping item${h.shN > 1 ? "s" : ""} to do`));
+  if (h.un > 0) bullets.push(L(`${shortN(h.un)} de revenus à affecter`, `${shortN(h.un)} of income to allocate`));
+  if (h.inc > 0) bullets.push(L(`${shortN(h.inc)} de revenus ce mois`, `${shortN(h.inc)} income this month`));
+  if (!bullets.length) bullets.push(L("Tout est calme pour le moment", "Everything is calm for now"));
+  const list = bullets.slice(0, 4).map((t) => `<li><span class="im-dot"></span><span>${t}</span></li>`).join("");
+
+  let el = document.getElementById("imsum");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "imsum";
+    document.body.appendChild(el);
+  }
+  el.innerHTML = `<div class="im-top"><button class="im-x" data-a="imclose" aria-label="Fermer">✕</button></div>
+    <div class="im-body">
+      <div class="im-kicker">${esc(hello)}</div>
+      <h2 class="im-title">${main}</h2>
+      <p class="im-sub">${L("Un aperçu de ta situation avant de commencer la journée.", "A snapshot of your situation before you start the day.")}</p>
+      <ul class="im-list">${list}</ul>
+      <div class="im-actions">
+        <button class="pb" data-a="sts">${L("Prévision", "Forecast")}</button>
+        <button class="pp" data-a="imclose">${L("Commencer", "Get started")}</button>
+      </div>
+    </div>`;
+  requestAnimationFrame(() => el.classList.add("on"));
+  try { localStorage.setItem("dg_sum_seen", today()); } catch (e) {}
+}
+
+function closeImmersive() {
+  const el = document.getElementById("imsum");
+  if (!el) return;
+  el.classList.remove("on");
+  setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 320);
+}
+
+function maybeShowImmersive() {
+  try {
+    if (localStorage.getItem("dg_sum_seen") === today()) return;
+  } catch (e) {}
+  if (!S.loaded) return;
+  setTimeout(() => immersiveSum(), 450);
+}
+
+function sumLine() {
+  return sumCard();
+}
+
 
 /* ===================================================================
    QR CODE (versions 1 à 14, correction L, octets) : sans bibliothèque, fonctionne hors ligne
@@ -6227,7 +6507,17 @@ document.addEventListener("click", (e) => {
   else if (a === "ajuDel") ajuDel(id);
   else if (a === "integrity") integritySheet();
   else if (a === "zbbrev") zbbModal(id || null);
-  else if (a === "sts") stsSheet();
+  else if (a === "sts") { closeImmersive(); stsSheet(); }
+  else if (a === "imsum") immersiveSum();
+  else if (a === "imclose") closeImmersive();
+  else if (a === "sumtoggle") { S.sumOpen = !S.sumOpen; render(); }
+  else if (a === "sumcat") {
+    S.tab = "exp";
+    S.bf = "DEP";
+    S.catFilter = id || "";
+    render();
+    scrollTo(0, 0);
+  }
   else if (a === "advgo") advGo(id);
   else if (a === "sumgo") { S.tab = id; render(); scrollTo(0, 0); }
   else if (a === "share") shareSheet(id);
@@ -6370,6 +6660,7 @@ async function load() {
     shareSoon();
     S.loaded = 1;
     render();
+    maybeShowImmersive();
   } catch (e) {
     if (/Jeton/.test(e.message)) return setup(e.message);
     if (localStorage.getItem("dg_cache")) toast("Hors ligne : donn\xE9es en cache");
