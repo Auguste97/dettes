@@ -2537,178 +2537,49 @@ body.srting{overscroll-behavior:none;cursor:grabbing}
 .mc-m{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--mu);margin-top:5px}
 .mc-s{flex:none;font-size:11px;font-weight:600;padding:2px 9px;border-radius:99px;background:var(--soft);color:var(--ink)}
 .mc-s.n{background:var(--ink);color:var(--bg)}
-
-/* ===== Carte résumé expandable + overlay immersif ===== */
-.sumcard {
-  background: var(--bg);
-  border-radius: 22px;
-  padding: 16px 18px;
-  margin: 12px 0 4px;
-  box-shadow: 0 4px 18px rgba(0,0,0,.06);
-  border: 1px solid var(--ln);
-  text-align: left;
-}
-.sumcard .sm-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 10px;
-  width: 100%;
-  text-align: left;
-}
-.sumcard .sm-lab {
-  font-size: 12px;
-  color: var(--mu);
-  font-weight: 600;
-  text-transform: capitalize;
-}
-.sumcard .sm-amt {
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -1px;
-  line-height: 1.15;
-  margin-top: 2px;
-}
-.sumcard .sm-insight {
-  font-size: 13px;
-  margin-top: 6px;
-  line-height: 1.35;
-  color: var(--gr);
-  font-weight: 500;
-}
-.sumcard .sm-insight.warn { color: var(--am); }
-.sumcard .sm-insight.bad { color: var(--rd); }
-.sumcard .sm-chev {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--soft);
-  display: grid;
-  place-items: center;
-  flex: none;
-  transition: transform .2s;
-}
-.sumcard.open .sm-chev { transform: rotate(180deg); }
-.sumcard .sm-body {
-  max-height: 0;
-  overflow: hidden;
-  transition: max-height .28s ease;
-}
-.sumcard.open .sm-body { max-height: 420px; }
-.sumcard .sm-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 12px 0;
-  border-top: 1px solid var(--ln);
-  text-align: left;
-}
-.sumcard .sm-row:first-child { border-top: 0; margin-top: 8px; }
-.sumcard .sm-ic {
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  font-size: 18px;
-  flex: none;
-  background: var(--soft);
-}
-.sumcard .sm-row b { display: block; font-weight: 600; font-size: 14px; }
-.sumcard .sm-row small { color: var(--mu); font-size: 12px; }
-.sumcard .sm-pct { margin-left: auto; font-weight: 600; font-size: 14px; color: var(--mu); }
-.sumcard .sm-arrow { color: var(--mu); font-size: 16px; margin-left: 6px; }
-
-#imsum {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  background: var(--bg);
-  display: flex;
-  flex-direction: column;
-  padding: calc(12px + var(--st)) 24px calc(24px + var(--sb));
-  max-width: 520px;
-  margin: 0 auto;
-  left: 0; right: 0;
-  transform: translateY(105%);
-  transition: transform .32s ease;
-}
-#imsum.on { transform: none; }
-.im-top {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 12px;
-}
-.im-x {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--soft);
-  display: grid;
-  place-items: center;
-  font-size: 18px;
-  color: var(--mu);
-}
-.im-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  text-align: left;
-  padding: 0 4px 24px;
-}
-.im-kicker {
-  font-size: 14px;
-  color: var(--mu);
-  margin-bottom: 18px;
-}
-.im-title {
-  font-size: clamp(26px, 7vw, 34px);
-  font-weight: 700;
-  letter-spacing: -1px;
-  line-height: 1.2;
-  margin: 0 0 12px;
-}
-.im-title .am2 { color: var(--ink); }
-.im-sub {
-  font-size: 15px;
-  color: var(--mu);
-  line-height: 1.45;
-  margin-bottom: 28px;
-}
-.im-list {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 28px;
-}
-.im-list li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 0;
-  font-size: 15px;
-  border-bottom: 1px solid var(--ln);
-}
-.im-list li:last-child { border-bottom: 0; }
-.im-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ink);
-  flex: none;
-}
-.im-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-top: auto;
-}
-.im-actions .pp, .im-actions .pb {
-  padding: 16px;
-  border-radius: 30px;
-  font-weight: 600;
-}
+/* lot 9 : point du jour (carte dépliable + vue immersive) */
+.bi{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.daycard{margin-top:10px;background:var(--hc);border-radius:16px;overflow:hidden}
+.dc-top{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:16px 16px 16px 18px;background:none;color:var(--ink)}
+.dc-t{flex:1;min-width:0;display:block}
+.dc-t small{display:block;font-size:12px;color:var(--mu)}
+.dc-t b{display:block;font-size:24px;font-weight:800;letter-spacing:-.01em;margin:2px 0 4px}
+.dc-t em{display:block;font-style:normal;font-size:12px;font-weight:600;line-height:1.35}
+.daycard.ok em{color:var(--c-rev)}.daycard.warn em{color:var(--c-dep)}.daycard.alert em{color:var(--c-dt)}
+.dc-ch{flex:none;width:34px;height:34px;border-radius:50%;background:var(--soft);display:grid;place-items:center;transition:transform .3s ease}
+.dc-ch .bi{width:18px;height:18px}
+.daycard.open .dc-ch{transform:rotate(180deg)}
+.dc-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .32s ease}
+.daycard.open .dc-body{grid-template-rows:1fr}
+.dc-in{overflow:hidden;min-height:0;padding:0 12px}
+.daycard.open .dc-in{padding-bottom:12px}
+.dr{position:relative;display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:13px 14px;margin-top:8px;border-radius:14px;background:var(--hc);border:1px solid var(--ln);overflow:hidden;color:var(--ink);opacity:0;transform:translateY(6px)}
+.daycard.open .dr{opacity:1;transform:none;transition:opacity .3s ease,transform .3s ease;transition-delay:calc(var(--i,0)*.045s + .08s)}
+.dr-b{position:absolute;left:0;top:0;bottom:0;background:var(--soft)}
+.dr>*:not(.dr-b){position:relative}
+.dr-i{flex:none;display:grid;place-items:center}.dr-i .bi{width:20px;height:20px}
+.dr-t{flex:1;min-width:0;font-size:14px;font-weight:600}.dr-t small{display:block;font-size:12px;color:var(--mu);font-weight:500}
+.dr-v{font-size:14px;font-weight:700}
+.dr-c .bi{width:16px;height:16px;color:var(--mu)}
+.dr-h{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--mu);margin:16px 4px 0}
+.brief{position:fixed;inset:0;z-index:80;background:var(--hc);color:var(--ink);display:flex;flex-direction:column;padding:max(env(safe-area-inset-top),14px) 24px max(env(safe-area-inset-bottom),18px);opacity:0;transition:opacity .35s ease;overflow-y:auto}
+.brief.on{opacity:1}
+.br-top{display:flex;justify-content:space-between;align-items:center;min-height:48px}
+.br-d{font-size:13px;color:var(--mu);font-weight:600}
+.br-x{width:40px;height:40px;border-radius:50%;background:var(--soft);display:grid;place-items:center;color:var(--ink)}
+.br-x .bi{width:18px;height:18px}
+.br-main{margin-top:auto;padding-top:28px}
+.br-o{display:block;font-size:15px;font-weight:600;margin-bottom:6px}
+.br-h{font-size:27px;line-height:1.24;font-weight:800;letter-spacing:-.015em;margin:0 0 26px}
+.br-h .bi{width:.95em;height:.95em;vertical-align:-.12em;stroke-width:2.2}
+.bc{opacity:0;animation:bcin .5s ease forwards;animation-delay:calc(var(--i)*.14s + .25s)}
+@keyframes bcin{to{opacity:1}}
+.br-card{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--soft);border-radius:16px;padding:14px 16px;margin-bottom:14px;color:var(--ink)}
+.br-ct{flex:1;min-width:0}.br-ct b{display:block;font-size:15px}.br-ct small{display:block;font-size:12px;color:var(--mu);margin-top:2px;line-height:1.4}
+.br-card>.bi{width:16px;height:16px;color:var(--mu)}
+.br-cta{width:100%;background:var(--ink);color:var(--bg);border-radius:20px;padding:18px;font-size:17px;font-weight:700}
+.br-l{display:block;margin:14px auto 0;color:var(--mu);font-size:14px;font-weight:600;padding:6px 10px}
+@media (prefers-reduced-motion:reduce){.bc{animation:none;opacity:1}.dc-body,.dr,.dc-ch,.brief{transition:none}}
 </style>
 </head>
 <body><div id="app"></div><div id="fab"></div><div id="ov"></div><div id="sh"></div><div id="toast"></div>
@@ -3396,6 +3267,27 @@ var Engine = (function () {
     return { stake: r, gain: g, dime: Math.round(g * rules(D).dime) };
   }
 
+
+  /* Point du jour : faits classés par priorité (tes principes), partagés par la carte d'accueil et la vue immersive */
+  function dayBrief(p) {
+    var F = [], add = function (k, o) { o.k = k; F.push(o); };
+    if (p.tension) add('tension', { amount: num(p.tension.min), date: p.tension.date });
+    if (p.late > 0) add('late', { n: p.late });
+    if (num(p.unallocated) > 0) add('alloc', { amount: num(p.unallocated) });
+    else if (num(p.dimeRemaining) > 0) add('dime', { amount: num(p.dimeRemaining) });
+    if (p.dueToday > 0) add('due', { n: p.dueToday, scope: 'day' });
+    else if (p.dueWeek > 0) add('due', { n: p.dueWeek, scope: 'week' });
+    if (p.pendingN > 0) add('pending', { n: p.pendingN });
+    if (p.msgNew > 0) add('msg', { n: p.msgNew });
+    if (p.shopToday > 0) add('shop', { n: p.shopHigh > 0 ? p.shopHigh : p.shopToday, high: p.shopHigh > 0, total: p.shopToday });
+    if (p.goalsLate > 0) add('goal', { n: p.goalsLate });
+    var actions = F.length, tot = num(p.debtTotal), done = num(p.debtDone);
+    add('cash', { amount: num(p.sts) });
+    if (tot > 0 && tot - done > 0) add('debt', { amount: Math.max(0, tot - done), pct: Math.min(100, Math.round(done / tot * 100)) });
+    if (num(p.fuTarget) > 0) add('fund', { pct: Math.min(100, Math.round(num(p.fuSaved) / num(p.fuTarget) * 100)) });
+    return { facts: F, actions: actions, tone: (p.tension || p.late > 0) ? 'alert' : actions ? 'warn' : 'ok' };
+  }
+
   return {
     FEE_PREFIX: FEE_PREFIX, RULES: RULES,
     num: num, sum: sum, isDep: isDep, isAdj: isAdj, isCreance: isCreance, itemOf: itemOf, accOf: accOf, isUnassigned: isUnassigned,
@@ -3408,12 +3300,12 @@ var Engine = (function () {
     addDays: addDays, nextOccurrence: nextOccurrence, occurrences: occurrences, recId: recId, pendingRecurring: pendingRecurring, upcomingRecurring: upcomingRecurring,
     recExpense: recExpense, passesOf: passesOf, forecast: forecast, pendingAllocation: pendingAllocation, liquid: liquid, safeToSpend: safeToSpend,
     fundsCheck: fundsCheck, negatives: negMap, fundGoal: fundGoal, goalSaved: goalSaved, goalProgress: goalProgress, gatekeeper: gatekeeper, GOAL_PREFIX: GOAL_PREFIX,
-    addMonths: addMonths, avgMonthlyOut: avgMonthlyOut, healthGauges: healthGauges, nextActions: nextActions, simulateDebt: simulateDebt, simulateCash: simulateCash, daySummary: daySummary, tontineState: tontineState, tontineReceipt: tontineReceipt
+    addMonths: addMonths, avgMonthlyOut: avgMonthlyOut, healthGauges: healthGauges, nextActions: nextActions, simulateDebt: simulateDebt, simulateCash: simulateCash, daySummary: daySummary, tontineState: tontineState, tontineReceipt: tontineReceipt, dayBrief: dayBrief
   };
 })();
 </script>
 <script>
-const _n = /* @__PURE__ */ new Date(), S = { items: [], tx: [], set: { devise: "FCFA", nom: "" }, tab: "home", sens: "DETTE", sd: false, exp: [], tr: [], al: [], rc: [], go: [], shop: [], acc: [], ca: "ALL", dv: "list", hk: "DEP", ha: "", ao: false, hide: false, cp: 1, bm: "month", bw: 0, bf: "ALL", hv: "ov", hm: 0, rl: 12, sumOpen: false, em: { y: _n.getFullYear(), m: _n.getMonth() }, cal: { y: _n.getFullYear(), m: _n.getMonth(), sel: _n.getDate() } };
+const _n = /* @__PURE__ */ new Date(), S = { items: [], tx: [], set: { devise: "FCFA", nom: "" }, tab: "home", sens: "DETTE", sd: false, exp: [], tr: [], al: [], rc: [], go: [], shop: [], acc: [], ca: "ALL", dv: "list", hk: "DEP", ha: "", ao: false, hide: false, cp: 1, bm: "month", bw: 0, bf: "ALL", hv: "ov", hm: 0, rl: 12, em: { y: _n.getFullYear(), m: _n.getMonth() }, cal: { y: _n.getFullYear(), m: _n.getMonth(), sel: _n.getDate() } };
 let P = {}, PLAN = "L";
 const $ = (s) => document.querySelector(s), uid = () => Math.random().toString(36).slice(2, 10);
 // === UTILITAIRES ===
@@ -3539,7 +3431,7 @@ function cacheSave() {
 async function sync(fn, ...a) {
   try {
     await api(fn, ...a);
-    if (/^(saveTransaction|saveExpense|saveItem|saveGoal|saveAccount|setDeleted)$/.test(fn)) shareSoon();
+    if (/^(saveTransaction|saveExpense|saveItem|saveGoal|setDeleted)$/.test(fn)) shareSoon();
   } catch (e) {
     toast("\xC9chec de l\u2019enregistrement : " + (e.message || e));
     load();
@@ -3863,8 +3755,8 @@ function accueil() {
   CM = CM % m.length;
   const card = (t, v, k, extra, badge, cls) => `<button class="hcard ${cls || ""}" data-a="hgo" data-t="${k}"><div class="hct">${t}</div><div class="hcv"><span class="am2">${dot(v)}</span>${CHEVR}${badge || ""}</div>${extra || ""}</button>`;
   return `<div class="hmx ${S.hide ? "hid" : ""}"><div class="hbar"><button class="hbtn" data-a="hide" aria-label="${S.hide ? "Afficher" : "Masquer"} les montants">${SVG(S.hide ? EYEOFF : EYE)}</button><div class="hbr"><button class="hbtn dark" data-a="zbb" aria-label="Plan d\u2019allocation ZBB">${ZBBICO}${h.un > 0 ? '<i class="dotb"></i>' : ""}</button><button class="hbtn" data-a="gear" aria-label="R\xE9glages">${SVG(IC.gear)}</button></div></div>
-  <div class="hsc"><div class="hbub${pop}" id="cb" data-a="imsum"><span>${m[CM]}</span></div><button class="hadvb" data-a="cow" aria-label="Conseil suivant">${ADV}</button></div>
-  ${sumLine()}
+  <div class="hsc"><div class="hbub${pop}" id="cb" data-a="sts"><span>${m[CM]}</span></div><button class="hadvb" data-a="cow" aria-label="${L("Voir mon point du jour", "See my daily brief")}">${ADV}</button></div>
+  ${dayCard()}
   <div class="hpickw"><button class="hpill" data-a="hsel">${HL[hk] || "D\xE9penses"}${SVG(CHEV)}</button></div>
   <div class="hamt${+ha > 0 ? " on" : ""}"><input id="h_amt" type="number" inputmode="decimal" placeholder="0" value="${esc(ha)}" style="width:${Math.max(1.2, String(ha).length + 0.2)}ch;font-size:${hfs(String(ha).length)}px"><em>${esc(S.set.devise)}</em><button class="hplus" data-a="hadd" aria-label="Ajouter">+</button></div>
   ${pillsRow()}
@@ -3930,7 +3822,7 @@ function eView(e) {
   return { ic: `<span class="ci" style="background:${c[2]}22">${c[1]}</span>`, t: e.libelle || c[0], s: c[0], sg: "\u2212", cls: "" };
 }
 const ACOL = { violet: ["#6c5ce7", "#9a8cff"], blue: ["#2f7bf0", "#62a8ff"], green: ["#1f9d5b", "#52c98b"], orange: ["#ee7d2c", "#ffb067"], pink: ["#d23fd8", "#f48cf7"], ink: ["#15151c", "#454552"] };
-const ATYPE = { CASH: ["Esp\xE8ces", "\u{1F4B5}"], BANK: ["Banque", "\u{1F3E6}"], MOMO: ["Mobile money", "\u{1F4F1}"], SAV: ["\xC9pargne", "\u{1F416}"], CONF: ["Confiance", "\u{1F91D}"], OTHER: ["Autre", "\u{1F45B}"] };
+const ATYPE = { CASH: ["Esp\xE8ces", "\u{1F4B5}"], BANK: ["Banque", "\u{1F3E6}"], MOMO: ["Mobile money", "\u{1F4F1}"], SAV: ["\xC9pargne", "\u{1F416}"], OTHER: ["Autre", "\u{1F45B}"] };
 let AC = {};
 const acOf = (id) => id ? S.acc.find((a) => a.id === id) : void 0;
 const accGrad = (c) => {
@@ -3959,67 +3851,18 @@ function defAcc() {
   return ok(S.ca) || ok(S.set.compteDef) || (S.acc[0] ? S.acc[0].id : "");
 }
 
-/** Si une dépense sort d’un compte Confiance, crée / augmente une dette envers le propriétaire. */
-function onConfianceSpend(exp) {
-  if (!exp || exp.type !== "DEP" || !(+exp.montant > 0) || !exp.compte) return;
-  const a = acOf(exp.compte);
-  if (!a || a.type !== "CONF") return;
-  const who = (a.contact || a.nom || "").trim();
-  if (!who) return;
-  const amt = +exp.montant;
-  // Cherche une dette ouverte liée à ce compte confiance
-  let debt = S.items.find((i) => i.type === "DETTE" && !st(i).solde && (i.compteEmprunt === a.id || (String(i.notes || "").includes("confiance:" + a.id))));
-  if (!debt) {
-    debt = {
-      id: uid(),
-      type: "DETTE",
-      nom: who,
-      contact: who,
-      montant: amt,
-      echeance: "",
-      notes: "Argent confié utilisé · confiance:" + a.id,
-      creeLe: today(),
-      supprime: false,
-      mensualite: 0,
-      jourEcheance: 0,
-      priorite: "NORMALE",
-      emprunt: true,
-      compteEmprunt: a.id
-    };
-    S.items.push(debt);
-    sync("saveItem", debt);
-  } else {
-    debt.montant = (+debt.montant || 0) + amt;
-    if (!debt.notes) debt.notes = "Argent confié utilisé · confiance:" + a.id;
-    else if (!String(debt.notes).includes("confiance:" + a.id)) debt.notes += " · confiance:" + a.id;
-    debt.emprunt = true;
-    debt.compteEmprunt = a.id;
-    const k = S.items.findIndex((x) => x.id === debt.id);
-    if (k >= 0) S.items[k] = debt;
-    sync("saveItem", debt);
-  }
-  shareSoon();
-  toast(L(`Dette de ${mdot(amt)} créée envers ${who}`, `Debt of ${mdot(amt)} created toward ${who}`));
-}
-
 function accForm(id) {
   const e = id ? acOf(id) : null;
-  AC = e ? { ...e } : { id: uid(), nom: "", type: "BANK", couleur: "violet", solde: "", contact: "" };
-  const confHint = AC.type === "CONF" ? `<p class="ss" style="margin-top:8px">${L("Argent qu’un proche te confie. Si tu le dépenses, une dette est créée automatiquement.", "Money a relative entrusts to you. If you spend it, a debt is created automatically.")}</p>` : "";
+  AC = e ? { ...e } : { id: uid(), nom: "", type: "BANK", couleur: "violet", solde: "" };
   sheet(`<h3 class="st">${e ? "Modifier le compte" : "Nouveau compte"}</h3><p class="ss">Chaque d\xE9pense, revenu ou \xE9pargne est rattach\xE9 \xE0 un compte.</p>
   <div class="chips" style="margin-top:14px">${Object.entries(ATYPE).map(([k, v]) => `<button class="chip ${AC.type === k ? "on" : ""}" data-at="${k}">${v[1]} ${v[0]}</button>`).join("")}</div>
-  ${confHint}
   <div class="avs">${Object.keys(ACOL).map((k) => `<button class="avb ${AC.couleur === k ? "on" : ""}" data-ac="${k}" aria-label="${k}"><span style="display:block;width:36px;height:36px;border-radius:50%;background:${accGrad({ couleur: k })}"></span></button>`).join("")}</div>
-  <div class="box"><div class="kv"><span>Nom</span><input id="a_n" placeholder="${AC.type === "CONF" ? "Ex. Confiance – Mama" : "Ex. Compte courant"}" value="${esc(AC.nom)}"></div>
-  <div class="kv" id="a_contact_row" style="${AC.type === "CONF" ? "" : "display:none"}"><span>${L("Propriétaire", "Owner")}</span><input id="a_ct" placeholder="${L("Nom du proche", "Relative’s name")}" value="${esc(AC.contact || "")}"></div>
-  <div class="kv"><span>Solde de d\xE9part</span><input id="a_s" type="number" inputmode="decimal" placeholder="0" value="${AC.solde}"></div></div>
+  <div class="box"><div class="kv"><span>Nom</span><input id="a_n" placeholder="Ex. Compte courant" value="${esc(AC.nom)}"></div><div class="kv"><span>Solde de d\xE9part</span><input id="a_s" type="number" inputmode="decimal" placeholder="0" value="${AC.solde}"></div></div>
   <div class="two"><button class="pb" data-a="close">Annuler</button><button class="pp" id="ok">Enregistrer</button></div>${e ? `<button class="lk" data-a="delAcc" data-id="${id}">Supprimer le compte</button>` : ""}`);
   $("#ok").onclick = () => {
     const n = $("#a_n").value.trim();
     if (!n) return toast("Nom requis");
-    const ct = ($("#a_ct") && $("#a_ct").value.trim()) || "";
-    if (AC.type === "CONF" && !ct) return toast(L("Indique le nom du proche", "Enter the relative’s name"));
-    const o = { ...AC, nom: n, solde: parseFloat($("#a_s").value) || 0, contact: AC.type === "CONF" ? ct : "", creeLe: AC.creeLe || today() };
+    const o = { ...AC, nom: n, solde: parseFloat($("#a_s").value) || 0, creeLe: AC.creeLe || today() };
     const k = S.acc.findIndex((x) => x.id === o.id);
     k < 0 ? S.acc.push(o) : S.acc[k] = o;
     S.ca = o.id;
@@ -4280,8 +4123,7 @@ function accSheet() {
     <div class="fchips wrap">${chips}</div>
     <div class="acard">
       ${a.virt ? "" : `<button class="aedit" data-a="editAcc" data-id="${a.id}" aria-label="Modifier">${SVG('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>')}</button>`}
-      ${!a.virt && a.type === "CONF" ? SHBTN("c:" + a.id).replace('class="gtool"', 'class="gtool" style="position:absolute;top:14px;right:48px"') : ""}
-      <div class="an">${esc(a.nom)}${a.type === "CONF" && a.contact ? ` <small style="color:var(--mu);font-weight:500">· ${esc(a.contact)}</small>` : ""}</div>
+      <div class="an">${esc(a.nom)}</div>
       <div class="pbig ${bal < 0 ? "rd" : ""}">${bal < 0 ? "\u2212" : ""}${dot(Math.abs(bal))}<em>${esc(S.set.devise)}</em></div>
       ${barChart(vals, P2)}
       <div class="astats">
@@ -4520,125 +4362,6 @@ function simCash() {
 /* ===================================================================
    RÉSUMÉ DU JOUR
    =================================================================== */
-function sumMonthLabel() {
-  const n = new Date();
-  return n.toLocaleDateString(LOC(), { month: "long", year: "numeric" });
-}
-
-function catBreakdown() {
-  const ym = mkey(new Date().getFullYear(), new Date().getMonth());
-  const deps = S.exp.filter((e) => isDep(e) && String(e.date).slice(0, 7) === ym);
-  const total = sum(deps, (e) => e.montant) || 1;
-  const by = {};
-  deps.forEach((e) => {
-    const k = e.categorie || "AUTRE";
-    by[k] = (by[k] || 0) + (+e.montant || 0);
-  });
-  return Object.entries(by)
-    .map(([k, v]) => {
-      const meta = CATS[k] || CATS.AUTRE;
-      return { k, name: meta[0], icon: meta[1], color: meta[2], amt: v, pct: Math.round((v / total) * 100) };
-    })
-    .sort((a, b) => b.amt - a.amt);
-}
-
-function sumInsight(h) {
-  const n = new Date(), ym = mkey(n.getFullYear(), n.getMonth());
-  const prev = new Date(n.getFullYear(), n.getMonth() - 1, 1);
-  const pym = mkey(prev.getFullYear(), prev.getMonth());
-  const cur = h.spent || 0;
-  const old = sum(S.exp.filter((e) => isDep(e) && String(e.date).slice(0, 7) === pym), (e) => e.montant);
-  if (old > 0 && cur >= 0) {
-    const diff = Math.round(((old - cur) / old) * 100);
-    if (diff > 0) return { text: L(`Tu as dépensé ${diff} % de moins que le mois dernier`, `You spent ${diff}% less than last month`), cls: "" };
-    if (diff < 0) return { text: L(`Tu as dépensé ${-diff} % de plus que le mois dernier`, `You spent ${-diff}% more than last month`), cls: "warn" };
-  }
-  if (h.nl > 0) return { text: L(`${h.nl} échéance${h.nl > 1 ? "s" : ""} en retard`, `${h.nl} overdue due date${h.nl > 1 ? "s" : ""}`), cls: "bad" };
-  if (h.shN > 0) return { text: L(`${h.shN} article${h.shN > 1 ? "s" : ""} à acheter aujourd'hui`, `${h.shN} item${h.shN > 1 ? "s" : ""} to buy today`), cls: "warn" };
-  if (h.spent > 0) return { text: L("Dépenses du mois en cours", "Spending so far this month"), cls: "" };
-  return { text: L("Rien de noté ce mois-ci pour l'instant", "Nothing recorded this month yet"), cls: "" };
-}
-
-function sumCard() {
-  const h = homeStats();
-  const open = !!S.sumOpen;
-  const insight = sumInsight(h);
-  const cats = catBreakdown();
-  const rows = cats.length
-    ? cats.map((c) => `<button class="sm-row" data-a="sumcat" data-id="${c.k}"><span class="sm-ic" style="background:${c.color}22">${c.icon}</span><span class="grow"><b>${esc(c.name)}</b><small>${mdot(c.amt)} ${esc(S.set.devise)}</small></span><span class="sm-pct">${c.pct}%</span><span class="sm-arrow">›</span></button>`).join("")
-    : `<div class="sm-row"><span class="grow"><small>${L("Aucune dépense ce mois-ci", "No expenses this month")}</small></span></div>`;
-  return `<div class="sumcard${open ? " open" : ""}">
-    <button class="sm-top" data-a="sumtoggle" type="button">
-      <div>
-        <div class="sm-lab">${esc(sumMonthLabel())}</div>
-        <div class="sm-amt ${S.hide ? "hid" : ""}">${dot(h.spent)} <em style="font-size:14px;font-weight:500;color:var(--mu)">${esc(S.set.devise)}</em></div>
-        <div class="sm-insight ${insight.cls}">${esc(insight.text)}</div>
-      </div>
-      <span class="sm-chev" aria-hidden="true">∨</span>
-    </button>
-    <div class="sm-body">${rows}</div>
-  </div>`;
-}
-
-function immersiveSum() {
-  const h = homeStats();
-  const s = S.acc.length ? stsData() : null;
-  const name = (S.set.nom || "").trim();
-  const hello = name ? L(`Bonjour ${name}`, `Hi ${name}`) : L("Voici ton résumé", "Here's your summary");
-  const main = s
-    ? (s.short
-      ? L(`Tes engagements dépassent tes liquidités de <b class="am2">${shortN(s.short)}</b>.`, `Your commitments exceed your cash by <b class="am2">${shortN(s.short)}</b>.`)
-      : L(`Tu peux dépenser <b class="am2">${shortN(s.sts)}</b> sans toucher à tes engagements.`, `You can spend <b class="am2">${shortN(s.sts)}</b> without touching your commitments.`))
-    : L(`Tu as <b class="am2">${shortN(h.spent)}</b> de dépenses ce mois-ci.`, `You have <b class="am2">${shortN(h.spent)}</b> in spending this month.`);
-  const bullets = [];
-  if (h.nl > 0) bullets.push(L(`${h.nl} dette${h.nl > 1 ? "s" : ""} en retard`, `${h.nl} overdue debt${h.nl > 1 ? "s" : ""}`));
-  if (h.rD > 0) bullets.push(L(`${shortN(h.rD)} de dettes restantes`, `${shortN(h.rD)} of debts remaining`));
-  if (h.shN > 0) bullets.push(L(`${h.shN} course${h.shN > 1 ? "s" : ""} à faire`, `${h.shN} shopping item${h.shN > 1 ? "s" : ""} to do`));
-  if (h.un > 0) bullets.push(L(`${shortN(h.un)} de revenus à affecter`, `${shortN(h.un)} of income to allocate`));
-  if (h.inc > 0) bullets.push(L(`${shortN(h.inc)} de revenus ce mois`, `${shortN(h.inc)} income this month`));
-  if (!bullets.length) bullets.push(L("Tout est calme pour le moment", "Everything is calm for now"));
-  const list = bullets.slice(0, 4).map((t) => `<li><span class="im-dot"></span><span>${t}</span></li>`).join("");
-
-  let el = document.getElementById("imsum");
-  if (!el) {
-    el = document.createElement("div");
-    el.id = "imsum";
-    document.body.appendChild(el);
-  }
-  el.innerHTML = `<div class="im-top"><button class="im-x" data-a="imclose" aria-label="Fermer">✕</button></div>
-    <div class="im-body">
-      <div class="im-kicker">${esc(hello)}</div>
-      <h2 class="im-title">${main}</h2>
-      <p class="im-sub">${L("Un aperçu de ta situation avant de commencer la journée.", "A snapshot of your situation before you start the day.")}</p>
-      <ul class="im-list">${list}</ul>
-      <div class="im-actions">
-        <button class="pb" data-a="sts">${L("Prévision", "Forecast")}</button>
-        <button class="pp" data-a="imclose">${L("Commencer", "Get started")}</button>
-      </div>
-    </div>`;
-  requestAnimationFrame(() => el.classList.add("on"));
-  try { localStorage.setItem("dg_sum_seen", today()); } catch (e) {}
-}
-
-function closeImmersive() {
-  const el = document.getElementById("imsum");
-  if (!el) return;
-  el.classList.remove("on");
-  setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 320);
-}
-
-function maybeShowImmersive() {
-  try {
-    if (localStorage.getItem("dg_sum_seen") === today()) return;
-  } catch (e) {}
-  if (!S.loaded) return;
-  setTimeout(() => immersiveSum(), 450);
-}
-
-function sumLine() {
-  return sumCard();
-}
-
 
 /* ===================================================================
    QR CODE (versions 1 à 14, correction L, octets) : sans bibliothèque, fonctionne hors ligne
@@ -4762,19 +4485,6 @@ function sharePayload(key) {
     const h = S.tx.filter((t) => t.itemId === id && t.type === "PAIEMENT").sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3).map((t) => [t.date, t.montant]);
     return { ...base, t: "d", c: isC(i) ? 1 : 0, n: i.nom, a: i.montant, p: s.done, e: u && !u.next ? [u.ds, u.amount] : i.echeance && !s.solde ? [i.echeance, s.reste] : null, h };
   }
-  if (k === "c") {
-    const a = acOf(id);
-    if (!a || a.type !== "CONF") return { ...base, t: "c", n: "", a: 0, p: 0, h: [] };
-    const initial = +a.solde || 0;
-    const bal = accBal(a);
-    const used = Math.max(0, initial - bal);
-    // dépenses liées à ce compte
-    const hist = S.exp.filter((e) => e.type === "DEP" && e.compte === a.id && String(e.supprime).toLowerCase() !== "true")
-      .sort((x, y) => String(y.date).localeCompare(String(x.date)))
-      .slice(0, 8)
-      .map((e) => [e.date, e.montant, e.libelle || ""]);
-    return { ...base, t: "c", n: a.contact || a.nom, a: initial, p: used, r: bal, h: hist };
-  }
   const g = goalGet(id), p = Engine.goalProgress(S, g, T);
   return { ...base, t: "g", n: goalName(g), a: g.cible, p: p.saved, e: g.date || null };
 }
@@ -4811,14 +4521,6 @@ function shareView(P, live) {
     big = `${got} <span style="font-size:14px;opacity:.6">/ ${it.length} ${L("articles", "items")}</span>`;
     prog = !it.length ? L("Rien à acheter pour l’instant", "Nothing to buy for now") : got >= it.length ? L("Tout est acheté, merci !", "Everything is bought, thank you!") : L(`${pct} % déjà acheté`, `${pct}% already bought`);
     rows = it.map((x) => kv(esc(x[0]) + (x[1] ? " · " + esc(x[1]) : ""), x[2] ? L("Acheté ✓", "Bought ✓") : L("À acheter", "To buy"))).join("") || kv(L("Liste", "List"), L("vide", "empty"));
-  } else if (P.t === "c") {
-    title = L(`Argent confié · ${esc(P.n) || who}`, `Entrusted money · ${esc(P.n) || who}`);
-    sub = L(`${Who} garde cet argent pour toi. Voici ce qu’il en reste.`, `${Who} is holding this money for you. Here is what remains.`);
-    const remain = P.r != null ? P.r : Math.max(0, (P.a || 0) - (P.p || 0));
-    prog = remain <= 0 ? L("Plus rien en dépôt", "Nothing left on deposit") : L(`${mdot(remain)} encore disponibles`, `${mdot(remain)} still available`);
-    big = `${dot(remain)} <span style="font-size:14px;opacity:.6">${esc(S.set.devise)}</span>`;
-    rows = kv(L("Montant confié", "Amount entrusted"), m(P.a)) + kv(L("Déjà utilisé", "Already used"), m(P.p)) + kv(L("Reste disponible", "Still available"), m(remain)) +
-      ((P.h || []).length ? (P.h || []).map((x) => kv(L("Utilisé le", "Used on") + " " + fdate(x[0]) + (x[2] ? " · " + esc(x[2]) : ""), m(x[1]))).join("") : "");
   } else {
     title = esc(P.n);
     sub = L(`${Who} partage cet objectif avec toi. Voici où il en est.`, `${Who} is sharing this goal with you. Here is how it is going.`);
@@ -5305,6 +5007,122 @@ const pillsRow = () => {
   const n = pendMsgs().filter((m) => !m.lu).length;
   return `<div class="hpills"><button class="hp" data-a="health">${L("Santé", "Health")}</button><button class="hp" data-a="sts">${L("Prévision", "Forecast")}</button><button class="hp" data-a="msglist">${L("Messages", "Messages")}${n ? `<i class="hpn">${n}</i>` : ""}</button></div>`;
 };
+
+/* ===================================================================
+   POINT DU JOUR : carte dépliable à l'accueil + vue immersive à l'ouverture.
+   Les deux lisent Engine.dayBrief : mêmes faits, même ordre de priorité.
+   =================================================================== */
+const BI = {
+  cash: '<path d="M3 7.5A2.5 2.5 0 015.5 5H18v3.5"/><path d="M3 7.5v9A2.5 2.5 0 005.5 19h13a1 1 0 001-1v-8a1 1 0 00-1-1h-13A2.5 2.5 0 013 7.5z"/><circle cx="16" cy="13.5" r="1"/>',
+  due: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  shop: '<circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 4h2.5l2.2 10.5h9.6L19.5 8H6.2"/>',
+  debt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  msg: '<path d="M4 5.5A1.5 1.5 0 015.5 4h13A1.5 1.5 0 0120 5.5v9a1.5 1.5 0 01-1.5 1.5H9l-5 4z"/>',
+  alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4"/><circle cx="12" cy="17" r=".7"/>',
+  plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  heart: '<path d="M12 20s-7-4.5-7-10a4 4 0 017-2.5A4 4 0 0119 10c0 5.5-7 10-7 10z"/>',
+  sync: '<path d="M20 12a8 8 0 10-2.6 5.9"/><path d="M20 5v5h-5"/>',
+  goal: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/>',
+  shield: '<path d="M12 3l8 3v6c0 4.5-3.2 7.6-8 9-4.8-1.4-8-4.5-8-9V6z"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  right: '<path d="M9 6l6 6-6 6"/>'
+};
+const bi = (k) => `<svg class="bi" viewBox="0 0 24 24" aria-hidden="true">${BI[k] || BI.alert}</svg>`;
+const BIK = { alloc: "plus", dime: "heart", msg: "msg", late: "alert", tension: "alert", pending: "sync", soon: "due", goal: "goal" };
+let BRIEF_DONE = false, BRIEF_TOP = null;
+
+function briefCtx() {
+  const T = today(), W = addDays(T, 7), c = advCtx();
+  const dues = S.items.filter((i) => i.type === "DETTE").map(due).filter((u) => u && !u.next && u.amount > 0);
+  const tn = (S.to || []).map((t) => Engine.tontineState(t, S, T).next).filter(Boolean);
+  const sh = S.shop.map((i) => ({ i, n: sNext(i) })).filter((x) => x.n && x.i.lastBought !== T);
+  const ds = S.items.filter((i) => i.type === "DETTE"), fu = Engine.fundGoal(S);
+  return {
+    tension: c.tension, late: c.lateDebts.length, unallocated: c.unallocated, dimeRemaining: c.dimeRemaining,
+    dueToday: dues.filter((u) => u.days === 0).length + tn.filter((x) => x.date <= T).length,
+    dueWeek: dues.filter((u) => u.days >= 0 && u.days <= 7).length + tn.filter((x) => x.date <= W).length,
+    pendingN: c.pendingN, msgNew: pendMsgs().filter((m) => !m.lu).length,
+    shopToday: sh.filter((x) => x.n <= T).length, shopHigh: sh.filter((x) => x.n <= T && tk(x.i) === "HAUTE").length,
+    goalsLate: c.goalsLate.length, sts: stsData().sts,
+    debtTotal: sum(ds, (i) => i.montant), debtDone: sum(ds, (i) => st(i).done), fuSaved: Engine.goalSaved(S, fu), fuTarget: fu.cible
+  };
+}
+/* Présentation d'un fait : icône, libellé, valeur, barre éventuelle et clause de phrase */
+function factView(f) {
+  const n = f.n, s = n > 1 ? "s" : "";
+  switch (f.k) {
+    case "tension": { const d = fdate(f.date).replace(/,?\s?\d{4}$/, ""); return { ic: "alert", t: L("Tension de trésorerie", "Cash squeeze"), v: d, c: L(`une tension de trésorerie le ${d}`, `a cash squeeze on ${d}`) }; }
+    case "late": return { ic: "alert", t: L("Dettes en retard", "Overdue debts"), v: n, c: L(`${n} dette${s} en retard`, `${n} overdue debt${s}`) };
+    case "alloc": return { ic: "plus", t: L("Revenus à affecter", "Income to allocate"), v: mdot(f.amount), c: L(`${mdot(f.amount)} à affecter`, `${mdot(f.amount)} to allocate`) };
+    case "dime": return { ic: "heart", t: L("Dîme à verser", "Tithe to pay"), v: mdot(f.amount), c: L(`${mdot(f.amount)} de dîme à verser`, `${mdot(f.amount)} of tithe to pay`) };
+    case "due": return { ic: "due", t: f.scope === "day" ? L("Échéances aujourd’hui", "Due today") : L("Échéances cette semaine", "Due this week"), v: n, c: L(`${n} échéance${s} ${f.scope === "day" ? "aujourd’hui" : "cette semaine"}`, `${n} due date${s} ${f.scope === "day" ? "today" : "this week"}`) };
+    case "pending": return { ic: "sync", t: L("Opérations à confirmer", "Operations to confirm"), v: n, c: L(`${n} opération${s} à confirmer`, `${n} operation${s} to confirm`) };
+    case "msg": return { ic: "msg", t: L("Nouveaux messages", "New messages"), v: n, c: L(`${n} nouveau${s} message${s}`, `${n} new message${s}`) };
+    case "shop": return { ic: "shop", t: f.high ? L("Courses prioritaires", "Priority shopping") : L("Courses du jour", "Shopping today"), v: n, bar: f.high && f.total ? Math.round(n / f.total * 100) : 0, s: f.high ? L(`sur ${f.total} à acheter`, `of ${f.total} to buy`) : "", c: f.high ? L(`${n} course${s} prioritaire${s}`, `${n} priority item${s}`) : L(`${n} course${s}`, `${n} item${s}`) };
+    case "goal": return { ic: "goal", t: L("Objectifs en retard", "Goals behind"), v: n, c: L(`${n} objectif${s} en retard`, `${n} goal${s} behind`) };
+    case "cash": return { ic: "cash", t: L("Disponible à dépenser", "Safe to spend"), v: mdot(f.amount), c: L(`${mdot(f.amount)} à dépenser`, `${mdot(f.amount)} to spend`) };
+    case "debt": return { ic: "debt", t: L("Dettes à rembourser", "Debts to repay"), v: shortN(f.amount) + " " + S.set.devise, bar: f.pct, s: L(`${f.pct} % remboursé`, `${f.pct}% repaid`), c: L(`${shortN(f.amount)} ${S.set.devise} de dettes à rembourser`, `${shortN(f.amount)} ${S.set.devise} of debt to repay`) };
+    case "fund": return { ic: "shield", t: L("Fonds d’urgence", "Emergency fund"), v: f.pct + " %", bar: f.pct, c: L(`${f.pct} % de ton fonds d’urgence`, `${f.pct}% of your emergency fund`) };
+  }
+  return { ic: "alert", t: f.k, v: "", c: f.k };
+}
+const dayLabel = () => { const d = dayName(today(), { weekday: "long", day: "numeric", month: "long" }); return d.charAt(0).toUpperCase() + d.slice(1); };
+
+/* Carte permanente de l'accueil : résumé en une ligne, détail au dépliage, chaque ligne mène à sa page */
+function dayCard() {
+  const B = Engine.dayBrief(briefCtx()), acts = B.facts.slice(0, B.actions), state = B.facts.slice(B.actions);
+  const big = B.actions ? L(`${B.actions} action${B.actions > 1 ? "s" : ""} à mener`, `${B.actions} action${B.actions > 1 ? "s" : ""} to take`) : L("Tout est en ordre", "All clear");
+  const sub = B.actions ? acts.slice(0, 3).map((f) => factView(f).c).join(", ") + "." : L("Rien d’urgent, tu peux souffler.", "Nothing urgent, you can relax.");
+  const row = (f, i) => { const v = factView(f); return `<button class="dr" data-a="brgo" data-id="${f.k}" style="--i:${i}">${v.bar ? `<i class="dr-b" style="width:${Math.max(4, Math.min(100, v.bar))}%"></i>` : ""}<span class="dr-i">${bi(v.ic)}</span><span class="dr-t">${v.t}${v.s ? `<small>${v.s}</small>` : ""}</span><span class="dr-v">${v.v}</span><span class="dr-c">${bi("right")}</span></button>`; };
+  return `<div class="daycard ${B.tone}" id="daycard"><button class="dc-top" data-a="dctog" aria-expanded="false" aria-controls="dcb"><span class="dc-t"><small>${L("Aujourd’hui", "Today")} · ${esc(dayLabel())}</small><b>${big}</b><em>${esc(sub)}</em></span><span class="dc-ch">${bi("down")}</span></button>
+    <div class="dc-body" id="dcb"><div class="dc-in">${acts.map(row).join("")}${acts.length && state.length ? `<div class="dr-h">${L("Ton état", "Your status")}</div>` : ""}${state.map((f, i) => row(f, acts.length + i)).join("")}</div></div></div>`;
+}
+function briefGo(k) {
+  const tab = (t, f) => { S.tab = t; if (f) S.bf = f; closeSheet(); render(); scrollTo(0, 0); };
+  if (k === "tension" || k === "pending" || k === "cash") stsSheet();
+  else if (k === "late" || k === "due" || k === "debt") tab("debts");
+  else if (k === "alloc" || k === "dime") zbbModal();
+  else if (k === "msg") msgListSheet();
+  else if (k === "shop") tab("shop");
+  else if (k === "goal" || k === "fund") tab("exp", "EPA");
+}
+
+/* Vue immersive : ouverte au lancement (réglable) et à volonté en touchant le conseiller */
+function briefOpen() {
+  closeBrief(true);
+  const B = Engine.dayBrief(briefCtx()), acts = Engine.nextActions(advCtx()), top = acts[0] || null, A = B.facts.slice(0, B.actions);
+  const cash = B.facts.find((f) => f.k === "cash"), debt = B.facts.find((f) => f.k === "debt");
+  const list = (B.tone === "alert" ? A.slice(0, 2).concat([cash]) : [cash].concat(A.slice(0, 2))).concat(debt ? [debt] : []).filter(Boolean).slice(0, 4);
+  const head = list.map((f, i) => { const v = factView(f), sep = i === list.length - 1 ? "." : i === list.length - 2 ? " " + L("et", "and") + " " : ", "; return `<span class="bc" style="--i:${i}">${bi(v.ic)} ${esc(v.c)}</span>${sep}`; }).join("");
+  BRIEF_TOP = top ? top.key : null;
+  const card = top ? `<button class="br-card" data-a="brcta"><span class="dr-i">${bi(BIK[top.key] || "alert")}</span><span class="br-ct"><b>${esc(LA(top.title))}${top.amount > 0 ? " · " + mdot(top.amount) : ""}</b><small>${esc(LA(top.why))}</small></span>${bi("right")}</button>`
+    : `<div class="br-card"><span class="dr-i">${bi("shield")}</span><span class="br-ct"><b>${L("Rien d’urgent", "Nothing urgent")}</b><small>${L("Tes engagements sont à jour. Garde le cap.", "Your commitments are up to date. Keep going.")}</small></span></div>`;
+  const el = document.createElement("div");
+  el.id = "brief"; el.className = "brief"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true");
+  el.innerHTML = `<div class="br-top"><span class="br-d">${esc(dayLabel())}</span><button class="br-x" data-a="brclose" aria-label="${L("Fermer", "Close")}">${bi("close")}</button></div>
+    <div class="br-main"><span class="br-o">${L("Bonjour", "Hello")}${S.set.nom ? " " + esc(S.set.nom) : ""},</span><h1 class="br-h">${head}</h1>${card}
+    <button class="br-cta" data-a="brcta">${top ? L("Commencer", "Start") : L("Voir mon accueil", "See my home")}</button><button class="br-l" data-a="brclose">${L("Plus tard", "Later")}</button></div>`;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add("on"));
+}
+function closeBrief(quiet) {
+  const el = $("#brief");
+  if (!el) return;
+  el.classList.remove("on");
+  setTimeout(() => el.remove(), 320);
+  if (quiet) return;
+  try { localStorage.setItem("dg_brief_last", today()); if (!localStorage.getItem("dg_brief_hint")) { localStorage.setItem("dg_brief_hint", "1"); setTimeout(() => toast(L("Touche ton conseiller pour revoir ce point", "Tap your advisor to see this again")), 500); } } catch (e) {}
+}
+function maybeBrief() {
+  if (BRIEF_DONE) return;
+  BRIEF_DONE = true;
+  const mode = S.set.brief || "launch";
+  if (mode === "off" || !CFG() || !(S.acc.length || S.items.length)) return;
+  if (mode === "daily") { try { if (localStorage.getItem("dg_brief_last") === today()) return; } catch (e) {} }
+  briefOpen();
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#brief")) closeBrief(); });
 
 const STS_WHY = {
   dime: ["10 % de tes revenus du mois, jamais touch\xE9e", "10% of this month\u2019s income, never touched"],
@@ -5986,7 +5804,6 @@ function expForm(id, pre) {
     closeSheet();
     render();
     sync("saveExpense", o);
-    if (o.type === "DEP" && k < 0) onConfianceSpend(o);
     const rep = $("#x_rep") ? $("#x_rep").value : "";
     delete o.rep;
     if (rep && k < 0) createRecurring(o, rep);
@@ -6113,7 +5930,6 @@ function buy(id, paid) {
     S.exp.push(ex);
     i.expId = ex.id;
     sync("saveExpense", ex);
-    onConfianceSpend(ex);
   } else i.expId = "";
   render();
   sync("saveShop", i);
@@ -6146,7 +5962,7 @@ function setTab() {
   const th = S.set.theme || "auto", opt = (a, v) => a.map((x) => `<option value="${x[0]}" ${String(x[0]) === String(v) ? "selected" : ""}>${x[1]}</option>`).join("");
   return `<div class="hl" style="margin-top:0">Profil</div><div class="box"><div class="kv"><span>Pr\xE9nom</span><input id="s_nom" placeholder="Optionnel" value="${esc(S.set.nom)}"></div><div class="kv"><span>Devise</span><select id="f_dev">${opt(["FCFA", "\u20AC", "$", "\xA3"].map((d) => [d, d]), S.set.devise)}</select></div><div class="kv"><span>Langue</span><select id="s_lang">${opt([["fr", "Fran\xE7ais"], ["en", "English"]], S.set.lang || "fr")}</select></div></div>
   <div class="hl">Apparence</div><div class="seg">${[["auto", "Auto"], ["light", "Clair"], ["dark", "Sombre"]].map(([k, l]) => `<button class="${th === k ? "on" : ""}" data-a="theme" data-t="${k}">${l}</button>`).join("")}</div>
-  <div class="hl">Habitudes</div><div class="box"><div class="kv"><span>Moyen de paiement par d\xE9faut</span><select id="s_moy">${opt(Object.entries(MOY), S.set.moyen || "ESPECES")}</select></div><div class="kv"><span>Compte par d\xE9faut</span><select id="s_cpt">${opt([["", "Aucun"], ...S.acc.map((a) => [a.id, a.nom])], S.set.compteDef || "")}</select></div><div class="kv"><span>Signaler une \xE9ch\xE9ance</span><select id="s_soon">${opt([3, 5, 7, 10, 15].map((n) => [n, n + " j avant"]), S.set.soonDays || 7)}</select></div></div>
+  <div class="hl">Habitudes</div><div class="box"><div class="kv"><span>${L("Point du jour au lancement", "Daily brief at launch")}</span><select id="s_brief">${opt([["launch", L("À chaque lancement", "Every launch")], ["daily", L("Une fois par jour", "Once a day")], ["off", L("Jamais", "Never")]], S.set.brief || "launch")}</select></div><div class="kv"><span>Moyen de paiement par d\xE9faut</span><select id="s_moy">${opt(Object.entries(MOY), S.set.moyen || "ESPECES")}</select></div><div class="kv"><span>Compte par d\xE9faut</span><select id="s_cpt">${opt([["", "Aucun"], ...S.acc.map((a) => [a.id, a.nom])], S.set.compteDef || "")}</select></div><div class="kv"><span>Signaler une \xE9ch\xE9ance</span><select id="s_soon">${opt([3, 5, 7, 10, 15].map((n) => [n, n + " j avant"]), S.set.soonDays || 7)}</select></div></div>
   <div class="hl">D\xE9penses</div><div class="box"><div class="kv"><span>Budget mensuel</span><input id="s_bud" type="number" inputmode="decimal" placeholder="0" value="${S.set.budget || ""}"></div></div><div class="hl">R\xE8gles financi\xE8res</div><div class="box">${(() => { const R = Engine.rules(S); return `<div class="kv"><span>D\xEEme (%)</span><input id="s_rdime" type="number" inputmode="decimal" value="${Math.round(R.dime * 100)}"></div><div class="kv"><span>\xC9pargne obligatoire (%)</span><input id="s_repa" type="number" inputmode="decimal" value="${Math.round(R.epargne * 100)}"></div><div class="kv"><span>Loisirs et impr\xE9vus (%)</span><input id="s_rlois" type="number" inputmode="decimal" value="${Math.round(R.loisirs * 100)}"></div><div class="kv"><span>Fonds d\u2019urgence (cible)</span><input id="s_rfond" type="number" inputmode="decimal" value="${R.fonds}"></div>`; })()}</div><div class="hl">Op\xE9rations r\xE9currentes</div><div class="box"><div class="kv"><span>${S.rc.filter((r) => r.actif).length} active(s)</span><button data-a="rcmanage" style="font-weight:600">G\xE9rer</button></div></div><div class="hl">Donn\xE9es</div><div class="box"><div class="kv"><span>V\xE9rifier la coh\xE9rence</span><button data-a="integrity" style="font-weight:600">Lancer</button></div></div><div class="hl">Connexion</div><div class="box"><div class="kv"><span>Google Sheet</span><button data-a="reset" style="font-weight:600;color:var(--rd)">Modifier</button></div></div><div class="hl">\xC0 propos</div><div class="box"><div class="kv"><span>Dettes \xB7 Cr\xE9ances</span><b>${bySens("DETTE").length} \xB7 ${bySens("CREANCE").length}</b></div><div class="kv"><span>Op\xE9rations enregistr\xE9es</span><b>${S.tx.length}</b></div></div>`;
 }
 const IC = { home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>', debts: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>', exp: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10.5h18M7 15h3"/>', shop: '<path d="M3 4h2.5l2 11h10l2-8H7"/><circle cx="9.5" cy="19" r="1.2"/><circle cx="16.5" cy="19" r="1.2"/>', gear: '<path d="M19.05 10.11L21.48 10.50L21.48 13.50L19.05 13.89A7.3 7.3 0 0 1 18.32 15.65L19.77 17.64L17.64 19.77L15.65 18.32A7.3 7.3 0 0 1 13.89 19.05L13.50 21.48L10.50 21.48L10.11 19.05A7.3 7.3 0 0 1 8.35 18.32L6.36 19.77L4.23 17.64L5.68 15.65A7.3 7.3 0 0 1 4.95 13.89L2.52 13.50L2.52 10.50L4.95 10.11A7.3 7.3 0 0 1 5.68 8.35L4.23 6.36L6.36 4.23L8.35 5.68A7.3 7.3 0 0 1 10.11 4.95L10.50 2.52L13.50 2.52L13.89 4.95A7.3 7.3 0 0 1 15.65 5.68L17.64 4.23L19.77 6.36L18.32 8.35A7.3 7.3 0 0 1 19.05 10.11Z"/><circle cx="12" cy="12" r="3.1"/>' };
@@ -6404,10 +6220,6 @@ document.addEventListener("click", (e) => {
   if (D.at) {
     AC.type = D.at;
     sib();
-    const row = document.getElementById("a_contact_row");
-    if (row) row.style.display = AC.type === "CONF" ? "" : "none";
-    const inp = document.getElementById("a_n");
-    if (inp && !inp.value) inp.placeholder = AC.type === "CONF" ? "Ex. Confiance – Mama" : "Ex. Compte courant";
     return;
   }
   if (D.ac) {
@@ -6547,7 +6359,11 @@ document.addEventListener("click", (e) => {
     closeSheet();
     render();
   } else if (a === "hadd") hadd();
-  else if (a === "cow") cowSay(1);
+  else if (a === "cow") briefOpen();
+  else if (a === "dctog") { const c = $("#daycard"); if (c) { const o = c.classList.toggle("open"); c.querySelector(".dc-top").setAttribute("aria-expanded", String(o)); } }
+  else if (a === "brgo") briefGo(id);
+  else if (a === "brclose") closeBrief();
+  else if (a === "brcta") { const k = BRIEF_TOP; closeBrief(); if (k) advGo(k); }
   else if (a === "zbb") zbbModal();
 
   else if (a === "back") {
@@ -6584,17 +6400,7 @@ document.addEventListener("click", (e) => {
   else if (a === "ajuDel") ajuDel(id);
   else if (a === "integrity") integritySheet();
   else if (a === "zbbrev") zbbModal(id || null);
-  else if (a === "sts") { closeImmersive(); stsSheet(); }
-  else if (a === "imsum") immersiveSum();
-  else if (a === "imclose") closeImmersive();
-  else if (a === "sumtoggle") { S.sumOpen = !S.sumOpen; render(); }
-  else if (a === "sumcat") {
-    S.tab = "exp";
-    S.bf = "DEP";
-    S.catFilter = id || "";
-    render();
-    scrollTo(0, 0);
-  }
+  else if (a === "sts") stsSheet();
   else if (a === "advgo") advGo(id);
   else if (a === "sumgo") { S.tab = id; render(); scrollTo(0, 0); }
   else if (a === "share") shareSheet(id);
@@ -6669,7 +6475,7 @@ document.addEventListener("input", (e) => {
   }
 });
 document.addEventListener("change", (e) => {
-  const k = { f_dev: "devise", s_nom: "nom", s_moy: "moyen", s_soon: "soonDays", s_bud: "budget", s_cpt: "compteDef", s_lang: "lang", s_rdime: "regDime", s_repa: "regEpargne", s_rlois: "regLoisirs", s_rfond: "regFonds" }[e.target.id];
+  const k = { f_dev: "devise", s_nom: "nom", s_moy: "moyen", s_soon: "soonDays", s_bud: "budget", s_cpt: "compteDef", s_lang: "lang", s_brief: "brief", s_rdime: "regDime", s_repa: "regEpargne", s_rlois: "regLoisirs", s_rfond: "regFonds" }[e.target.id];
   if (k) {
     if (k.indexOf("reg") === 0) {
       if (k === "regDime" && !confirm("La d\xEEme est une r\xE8gle inviolable. Modifier son taux ?")) return render();
@@ -6737,10 +6543,10 @@ async function load() {
     shareSoon();
     S.loaded = 1;
     render();
-    maybeShowImmersive();
+    maybeBrief();
   } catch (e) {
     if (/Jeton/.test(e.message)) return setup(e.message);
-    if (localStorage.getItem("dg_cache")) toast("Hors ligne : donn\xE9es en cache");
+    if (localStorage.getItem("dg_cache")) { toast("Hors ligne : donn\xE9es en cache"); maybeBrief(); }
     else $("#app").innerHTML = '<div class="empty">' + esc(e.message) + '<br><br><button class="pb" onclick="load()">R\xE9essayer</button></div>';
   }
 }
