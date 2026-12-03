@@ -3539,7 +3539,7 @@ function cacheSave() {
 async function sync(fn, ...a) {
   try {
     await api(fn, ...a);
-    if (/^(saveTransaction|saveExpense|saveItem|saveGoal|setDeleted)$/.test(fn)) shareSoon();
+    if (/^(saveTransaction|saveExpense|saveItem|saveGoal|saveAccount|setDeleted)$/.test(fn)) shareSoon();
   } catch (e) {
     toast("\xC9chec de l\u2019enregistrement : " + (e.message || e));
     load();
@@ -3930,7 +3930,7 @@ function eView(e) {
   return { ic: `<span class="ci" style="background:${c[2]}22">${c[1]}</span>`, t: e.libelle || c[0], s: c[0], sg: "\u2212", cls: "" };
 }
 const ACOL = { violet: ["#6c5ce7", "#9a8cff"], blue: ["#2f7bf0", "#62a8ff"], green: ["#1f9d5b", "#52c98b"], orange: ["#ee7d2c", "#ffb067"], pink: ["#d23fd8", "#f48cf7"], ink: ["#15151c", "#454552"] };
-const ATYPE = { CASH: ["Esp\xE8ces", "\u{1F4B5}"], BANK: ["Banque", "\u{1F3E6}"], MOMO: ["Mobile money", "\u{1F4F1}"], SAV: ["\xC9pargne", "\u{1F416}"], OTHER: ["Autre", "\u{1F45B}"] };
+const ATYPE = { CASH: ["Esp\xE8ces", "\u{1F4B5}"], BANK: ["Banque", "\u{1F3E6}"], MOMO: ["Mobile money", "\u{1F4F1}"], SAV: ["\xC9pargne", "\u{1F416}"], CONF: ["Confiance", "\u{1F91D}"], OTHER: ["Autre", "\u{1F45B}"] };
 let AC = {};
 const acOf = (id) => id ? S.acc.find((a) => a.id === id) : void 0;
 const accGrad = (c) => {
@@ -3959,18 +3959,67 @@ function defAcc() {
   return ok(S.ca) || ok(S.set.compteDef) || (S.acc[0] ? S.acc[0].id : "");
 }
 
+/** Si une dépense sort d’un compte Confiance, crée / augmente une dette envers le propriétaire. */
+function onConfianceSpend(exp) {
+  if (!exp || exp.type !== "DEP" || !(+exp.montant > 0) || !exp.compte) return;
+  const a = acOf(exp.compte);
+  if (!a || a.type !== "CONF") return;
+  const who = (a.contact || a.nom || "").trim();
+  if (!who) return;
+  const amt = +exp.montant;
+  // Cherche une dette ouverte liée à ce compte confiance
+  let debt = S.items.find((i) => i.type === "DETTE" && !st(i).solde && (i.compteEmprunt === a.id || (String(i.notes || "").includes("confiance:" + a.id))));
+  if (!debt) {
+    debt = {
+      id: uid(),
+      type: "DETTE",
+      nom: who,
+      contact: who,
+      montant: amt,
+      echeance: "",
+      notes: "Argent confié utilisé · confiance:" + a.id,
+      creeLe: today(),
+      supprime: false,
+      mensualite: 0,
+      jourEcheance: 0,
+      priorite: "NORMALE",
+      emprunt: true,
+      compteEmprunt: a.id
+    };
+    S.items.push(debt);
+    sync("saveItem", debt);
+  } else {
+    debt.montant = (+debt.montant || 0) + amt;
+    if (!debt.notes) debt.notes = "Argent confié utilisé · confiance:" + a.id;
+    else if (!String(debt.notes).includes("confiance:" + a.id)) debt.notes += " · confiance:" + a.id;
+    debt.emprunt = true;
+    debt.compteEmprunt = a.id;
+    const k = S.items.findIndex((x) => x.id === debt.id);
+    if (k >= 0) S.items[k] = debt;
+    sync("saveItem", debt);
+  }
+  shareSoon();
+  toast(L(`Dette de ${mdot(amt)} créée envers ${who}`, `Debt of ${mdot(amt)} created toward ${who}`));
+}
+
 function accForm(id) {
   const e = id ? acOf(id) : null;
-  AC = e ? { ...e } : { id: uid(), nom: "", type: "BANK", couleur: "violet", solde: "" };
+  AC = e ? { ...e } : { id: uid(), nom: "", type: "BANK", couleur: "violet", solde: "", contact: "" };
+  const confHint = AC.type === "CONF" ? `<p class="ss" style="margin-top:8px">${L("Argent qu’un proche te confie. Si tu le dépenses, une dette est créée automatiquement.", "Money a relative entrusts to you. If you spend it, a debt is created automatically.")}</p>` : "";
   sheet(`<h3 class="st">${e ? "Modifier le compte" : "Nouveau compte"}</h3><p class="ss">Chaque d\xE9pense, revenu ou \xE9pargne est rattach\xE9 \xE0 un compte.</p>
   <div class="chips" style="margin-top:14px">${Object.entries(ATYPE).map(([k, v]) => `<button class="chip ${AC.type === k ? "on" : ""}" data-at="${k}">${v[1]} ${v[0]}</button>`).join("")}</div>
+  ${confHint}
   <div class="avs">${Object.keys(ACOL).map((k) => `<button class="avb ${AC.couleur === k ? "on" : ""}" data-ac="${k}" aria-label="${k}"><span style="display:block;width:36px;height:36px;border-radius:50%;background:${accGrad({ couleur: k })}"></span></button>`).join("")}</div>
-  <div class="box"><div class="kv"><span>Nom</span><input id="a_n" placeholder="Ex. Compte courant" value="${esc(AC.nom)}"></div><div class="kv"><span>Solde de d\xE9part</span><input id="a_s" type="number" inputmode="decimal" placeholder="0" value="${AC.solde}"></div></div>
+  <div class="box"><div class="kv"><span>Nom</span><input id="a_n" placeholder="${AC.type === "CONF" ? "Ex. Confiance – Mama" : "Ex. Compte courant"}" value="${esc(AC.nom)}"></div>
+  <div class="kv" id="a_contact_row" style="${AC.type === "CONF" ? "" : "display:none"}"><span>${L("Propriétaire", "Owner")}</span><input id="a_ct" placeholder="${L("Nom du proche", "Relative’s name")}" value="${esc(AC.contact || "")}"></div>
+  <div class="kv"><span>Solde de d\xE9part</span><input id="a_s" type="number" inputmode="decimal" placeholder="0" value="${AC.solde}"></div></div>
   <div class="two"><button class="pb" data-a="close">Annuler</button><button class="pp" id="ok">Enregistrer</button></div>${e ? `<button class="lk" data-a="delAcc" data-id="${id}">Supprimer le compte</button>` : ""}`);
   $("#ok").onclick = () => {
     const n = $("#a_n").value.trim();
     if (!n) return toast("Nom requis");
-    const o = { ...AC, nom: n, solde: parseFloat($("#a_s").value) || 0, creeLe: AC.creeLe || today() };
+    const ct = ($("#a_ct") && $("#a_ct").value.trim()) || "";
+    if (AC.type === "CONF" && !ct) return toast(L("Indique le nom du proche", "Enter the relative’s name"));
+    const o = { ...AC, nom: n, solde: parseFloat($("#a_s").value) || 0, contact: AC.type === "CONF" ? ct : "", creeLe: AC.creeLe || today() };
     const k = S.acc.findIndex((x) => x.id === o.id);
     k < 0 ? S.acc.push(o) : S.acc[k] = o;
     S.ca = o.id;
@@ -4231,7 +4280,8 @@ function accSheet() {
     <div class="fchips wrap">${chips}</div>
     <div class="acard">
       ${a.virt ? "" : `<button class="aedit" data-a="editAcc" data-id="${a.id}" aria-label="Modifier">${SVG('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>')}</button>`}
-      <div class="an">${esc(a.nom)}</div>
+      ${!a.virt && a.type === "CONF" ? SHBTN("c:" + a.id).replace('class="gtool"', 'class="gtool" style="position:absolute;top:14px;right:48px"') : ""}
+      <div class="an">${esc(a.nom)}${a.type === "CONF" && a.contact ? ` <small style="color:var(--mu);font-weight:500">· ${esc(a.contact)}</small>` : ""}</div>
       <div class="pbig ${bal < 0 ? "rd" : ""}">${bal < 0 ? "\u2212" : ""}${dot(Math.abs(bal))}<em>${esc(S.set.devise)}</em></div>
       ${barChart(vals, P2)}
       <div class="astats">
@@ -4712,6 +4762,19 @@ function sharePayload(key) {
     const h = S.tx.filter((t) => t.itemId === id && t.type === "PAIEMENT").sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3).map((t) => [t.date, t.montant]);
     return { ...base, t: "d", c: isC(i) ? 1 : 0, n: i.nom, a: i.montant, p: s.done, e: u && !u.next ? [u.ds, u.amount] : i.echeance && !s.solde ? [i.echeance, s.reste] : null, h };
   }
+  if (k === "c") {
+    const a = acOf(id);
+    if (!a || a.type !== "CONF") return { ...base, t: "c", n: "", a: 0, p: 0, h: [] };
+    const initial = +a.solde || 0;
+    const bal = accBal(a);
+    const used = Math.max(0, initial - bal);
+    // dépenses liées à ce compte
+    const hist = S.exp.filter((e) => e.type === "DEP" && e.compte === a.id && String(e.supprime).toLowerCase() !== "true")
+      .sort((x, y) => String(y.date).localeCompare(String(x.date)))
+      .slice(0, 8)
+      .map((e) => [e.date, e.montant, e.libelle || ""]);
+    return { ...base, t: "c", n: a.contact || a.nom, a: initial, p: used, r: bal, h: hist };
+  }
   const g = goalGet(id), p = Engine.goalProgress(S, g, T);
   return { ...base, t: "g", n: goalName(g), a: g.cible, p: p.saved, e: g.date || null };
 }
@@ -4748,6 +4811,14 @@ function shareView(P, live) {
     big = `${got} <span style="font-size:14px;opacity:.6">/ ${it.length} ${L("articles", "items")}</span>`;
     prog = !it.length ? L("Rien à acheter pour l’instant", "Nothing to buy for now") : got >= it.length ? L("Tout est acheté, merci !", "Everything is bought, thank you!") : L(`${pct} % déjà acheté`, `${pct}% already bought`);
     rows = it.map((x) => kv(esc(x[0]) + (x[1] ? " · " + esc(x[1]) : ""), x[2] ? L("Acheté ✓", "Bought ✓") : L("À acheter", "To buy"))).join("") || kv(L("Liste", "List"), L("vide", "empty"));
+  } else if (P.t === "c") {
+    title = L(`Argent confié · ${esc(P.n) || who}`, `Entrusted money · ${esc(P.n) || who}`);
+    sub = L(`${Who} garde cet argent pour toi. Voici ce qu’il en reste.`, `${Who} is holding this money for you. Here is what remains.`);
+    const remain = P.r != null ? P.r : Math.max(0, (P.a || 0) - (P.p || 0));
+    prog = remain <= 0 ? L("Plus rien en dépôt", "Nothing left on deposit") : L(`${mdot(remain)} encore disponibles`, `${mdot(remain)} still available`);
+    big = `${dot(remain)} <span style="font-size:14px;opacity:.6">${esc(S.set.devise)}</span>`;
+    rows = kv(L("Montant confié", "Amount entrusted"), m(P.a)) + kv(L("Déjà utilisé", "Already used"), m(P.p)) + kv(L("Reste disponible", "Still available"), m(remain)) +
+      ((P.h || []).length ? (P.h || []).map((x) => kv(L("Utilisé le", "Used on") + " " + fdate(x[0]) + (x[2] ? " · " + esc(x[2]) : ""), m(x[1]))).join("") : "");
   } else {
     title = esc(P.n);
     sub = L(`${Who} partage cet objectif avec toi. Voici où il en est.`, `${Who} is sharing this goal with you. Here is how it is going.`);
@@ -5915,6 +5986,7 @@ function expForm(id, pre) {
     closeSheet();
     render();
     sync("saveExpense", o);
+    if (o.type === "DEP" && k < 0) onConfianceSpend(o);
     const rep = $("#x_rep") ? $("#x_rep").value : "";
     delete o.rep;
     if (rep && k < 0) createRecurring(o, rep);
@@ -6041,6 +6113,7 @@ function buy(id, paid) {
     S.exp.push(ex);
     i.expId = ex.id;
     sync("saveExpense", ex);
+    onConfianceSpend(ex);
   } else i.expId = "";
   render();
   sync("saveShop", i);
@@ -6331,6 +6404,10 @@ document.addEventListener("click", (e) => {
   if (D.at) {
     AC.type = D.at;
     sib();
+    const row = document.getElementById("a_contact_row");
+    if (row) row.style.display = AC.type === "CONF" ? "" : "none";
+    const inp = document.getElementById("a_n");
+    if (inp && !inp.value) inp.placeholder = AC.type === "CONF" ? "Ex. Confiance – Mama" : "Ex. Compte courant";
     return;
   }
   if (D.ac) {
