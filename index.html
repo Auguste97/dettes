@@ -2580,21 +2580,9 @@ body.srting{overscroll-behavior:none;cursor:grabbing}
 .br-cta{width:100%;background:var(--ink);color:var(--bg);border-radius:20px;padding:18px;font-size:17px;font-weight:700}
 .br-l{display:block;margin:14px auto 0;color:var(--mu);font-size:14px;font-weight:600;padding:6px 10px}
 @media (prefers-reduced-motion:reduce){.bc{animation:none;opacity:1}.dc-body,.dr,.dc-ch,.brief{transition:none}}
-
-#imsum{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;padding:calc(12px + var(--st)) 24px calc(24px + var(--sb));max-width:520px;margin:0 auto;left:0;right:0;transform:translateY(105%);transition:transform .32s ease}
-#imsum.on{transform:none}
-.im-top{display:flex;justify-content:flex-end;margin-bottom:12px}
-.im-x{width:36px;height:36px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-size:18px;color:var(--mu)}
-.im-body{flex:1;display:flex;flex-direction:column;justify-content:center;text-align:left;padding:0 4px 24px}
-.im-kicker{font-size:14px;color:var(--mu);margin-bottom:18px}
-.im-title{font-size:clamp(26px,7vw,34px);font-weight:700;letter-spacing:-1px;line-height:1.2;margin:0 0 12px}
-.im-sub{font-size:15px;color:var(--mu);line-height:1.45;margin-bottom:28px}
-.im-list{list-style:none;padding:0;margin:0 0 28px}
-.im-list li{display:flex;align-items:center;gap:12px;padding:10px 0;font-size:15px;border-bottom:1px solid var(--ln)}
-.im-list li:last-child{border-bottom:0}
-.im-dot{width:8px;height:8px;border-radius:50%;background:var(--ink);flex:none}
-.im-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:auto}
-.im-actions .pp,.im-actions .pb{padding:16px;border-radius:30px;font-weight:600}
+/* lot 10 : argent confié */
+.cfg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 8px}
+.cfg .pb{padding:13px 8px;font-size:14px;font-weight:600}
 </style>
 </head>
 <body><div id="app"></div><div id="fab"></div><div id="ov"></div><div id="sh"></div><div id="toast"></div>
@@ -3051,7 +3039,7 @@ var Engine = (function () {
   }
 
   /* ---------- Liquidités : comptes courants positifs (hors comptes d'épargne) ---------- */
-  function liquid(D) {
+  function liquidRaw(D) {
     return sum((D.acc || []).filter(function (a) { return a.type !== 'SAV'; }), function (a) { return Math.max(0, balance(D, a)); });
   }
 
@@ -3187,7 +3175,7 @@ var Engine = (function () {
     if (num(p.unallocated) > 0) A.push({ key: 'alloc', prio: 1, amount: num(p.unallocated), go: { a: 'zbb' },
       title: ['Affecter tes revenus', 'Allocate your income'], cta: ['Plan', 'Plan'],
       why: [fmt(p.unallocated) + ' attendent d’être répartis : la dîme d’abord, puis les dettes, les essentiels et l’épargne.', fmt(p.unallocated) + ' still need a plan: tithe first, then debts, essentials and savings.'] });
-    else if (num(p.dimeRemaining) > 0) A.push({ key: 'dime', prio: 2, amount: num(p.dimeRemaining), go: { a: 'dime' },
+    else if (num(p.dimeRemaining) > 0) A.push({ key: 'dime', prio: 2, amount: num(p.dimeRemaining), go: { a: 'zbb' },
       title: ['Verser la dîme', 'Pay the tithe'], cta: ['Plan', 'Plan'],
       why: ['Il reste ' + fmt(p.dimeRemaining) + ' de dîme à verser ce mois-ci : elle est inviolable et passe avant tout.', fmt(p.dimeRemaining) + ' of tithe is still due this month: it is inviolable and comes first.'] });
     if (p.msg) A.push({ key: 'msg', prio: 2.5, amount: 0, mid: p.msg.mid, go: p.msg.kind === 'g' ? { a: 'goal', id: p.msg.id } : p.msg.kind === 's' ? { a: 'shop' } : { a: 'debt', id: p.msg.id },
@@ -3298,10 +3286,34 @@ var Engine = (function () {
     if (p.goalsLate > 0) add('goal', { n: p.goalsLate });
     var actions = F.length, tot = num(p.debtTotal), done = num(p.debtDone);
     add('cash', { amount: num(p.sts) });
+    if (num(p.held) > 0) add('held', { amount: num(p.held) });
     if (tot > 0 && tot - done > 0) add('debt', { amount: Math.max(0, tot - done), pct: Math.min(100, Math.round(done / tot * 100)) });
     if (num(p.fuTarget) > 0) add('fund', { pct: Math.min(100, Math.round(num(p.fuSaved) / num(p.fuTarget) * 100)) });
     return { facts: F, actions: actions, tone: (p.tension || p.late > 0) ? 'alert' : actions ? 'warn' : 'ok' };
   }
+
+
+  /* Argent confié : mouvements = lignes d'Expenses reconnues par leur id (aucun changement de schéma)
+       cf_<fond>_…  dépôt (AJU positif) ou remise (AJU négatif)   : neutre pour revenus, dépenses et dîme
+       cb_<fond>_…  dépense faite à la demande du propriétaire (AJU négatif) : ce n'est pas ma dépense
+       cu_<fond>_…  dépense pour moi avec son argent (DEP normale) : devient une dette cd_<fond>
+     held = dépôts − remises − dépenses à sa demande − usages personnels ; sa part totale = held + dette. */
+  function custody(D, f) {
+    var dep = 0, ret = 0, beh = 0, used = 0, moves = [], p = function (x) { return x + f.id + '_'; };
+    (D.exp || []).forEach(function (e) {
+      var id = String(e.id), m = num(e.montant);
+      if (id.indexOf(p('cf_')) === 0) { if (m >= 0) dep += m; else ret += -m; moves.push({ id: e.id, k: m >= 0 ? 'dep' : 'ret', v: m, d: e.date, t: e.libelle || '' }); }
+      else if (id.indexOf(p('cb_')) === 0) { beh += Math.abs(m); moves.push({ id: e.id, k: 'beh', v: -Math.abs(m), d: e.date, t: e.libelle || '' }); }
+      else if (id.indexOf(p('cu_')) === 0) { used += m; moves.push({ id: e.id, k: 'use', v: -m, d: e.date, t: e.libelle || '' }); }
+    });
+    moves.sort(function (a, b) { return String(b.d).localeCompare(String(a.d)) || String(b.id).localeCompare(String(a.id)); });
+    var item = (D.items || []).filter(function (i) { return i.id === 'cd_' + f.id; })[0] || null;
+    var debt = item ? debtState(D, item).reste : 0, held = dep - ret - beh - used;
+    return { held: held, dep: dep, ret: ret, beh: beh, used: used, debt: debt, owed: Math.max(held, 0) + debt, moves: moves, item: item };
+  }
+  /* Ma trésorerie = soldes réels − argent confié gardé pour d'autres : jamais dépensable */
+  function liquid(D) { return Math.max(0, liquidRaw(D) - custodyHeld(D)); }
+  function custodyHeld(D) { return sum(D.cf || [], function (f) { return Math.max(0, custody(D, f).held); }); }
 
   return {
     FEE_PREFIX: FEE_PREFIX, RULES: RULES,
@@ -3315,7 +3327,7 @@ var Engine = (function () {
     addDays: addDays, nextOccurrence: nextOccurrence, occurrences: occurrences, recId: recId, pendingRecurring: pendingRecurring, upcomingRecurring: upcomingRecurring,
     recExpense: recExpense, passesOf: passesOf, forecast: forecast, pendingAllocation: pendingAllocation, liquid: liquid, safeToSpend: safeToSpend,
     fundsCheck: fundsCheck, negatives: negMap, fundGoal: fundGoal, goalSaved: goalSaved, goalProgress: goalProgress, gatekeeper: gatekeeper, GOAL_PREFIX: GOAL_PREFIX,
-    addMonths: addMonths, avgMonthlyOut: avgMonthlyOut, healthGauges: healthGauges, nextActions: nextActions, simulateDebt: simulateDebt, simulateCash: simulateCash, daySummary: daySummary, tontineState: tontineState, tontineReceipt: tontineReceipt, dayBrief: dayBrief
+    addMonths: addMonths, avgMonthlyOut: avgMonthlyOut, healthGauges: healthGauges, nextActions: nextActions, simulateDebt: simulateDebt, simulateCash: simulateCash, daySummary: daySummary, tontineState: tontineState, tontineReceipt: tontineReceipt, dayBrief: dayBrief, custody: custody, custodyHeld: custodyHeld
   };
 })();
 </script>
@@ -3438,7 +3450,7 @@ async function api(fn, ...a) {
 
 function cacheSave() {
   try {
-    localStorage.setItem("dg_cache", JSON.stringify({ items: S.items, tx: S.tx, set: S.set, exp: S.exp, tr: S.tr, al: S.al, rc: S.rc, go: S.go, shop: S.shop, acc: S.acc, to: S.to, sh: S.sh, ms: S.ms }));
+    localStorage.setItem("dg_cache", JSON.stringify({ items: S.items, tx: S.tx, set: S.set, exp: S.exp, tr: S.tr, al: S.al, rc: S.rc, go: S.go, shop: S.shop, acc: S.acc, to: S.to, sh: S.sh, ms: S.ms, cf: S.cf }));
   } catch (e) {
   }
 }
@@ -3446,7 +3458,7 @@ function cacheSave() {
 async function sync(fn, ...a) {
   try {
     await api(fn, ...a);
-    if (/^(saveTransaction|saveExpense|saveItem|saveGoal|saveAccount|setDeleted)$/.test(fn)) shareSoon();
+    if (/^(saveTransaction|saveExpense|saveItem|saveGoal|setDeleted)$/.test(fn)) shareSoon();
   } catch (e) {
     toast("\xC9chec de l\u2019enregistrement : " + (e.message || e));
     load();
@@ -3764,84 +3776,6 @@ function cowSay(step) {
   el.classList.add("pop");
 }
 
-
-/* ===== Résumé immersif (écran de veille accueil) ===== */
-let idleT = null, idleArmed = false;
-function resetIdle() {
-  clearTimeout(idleT);
-  if (S.tab !== "home" || document.getElementById("imsum") || $("#sh.on") || document.hidden) return;
-  idleT = setTimeout(() => { if (S.tab === "home" && !document.getElementById("imsum") && !$("#sh.on")) immersiveSum(true); }, 12000);
-}
-function immersiveSum(fromIdle) {
-  const h = homeStats();
-  const s = S.acc.length ? stsData() : null;
-  const name = (S.set.nom || "").trim();
-  const hello = name ? L(`Bonjour ${name}`, `Hi ${name}`) : L("Voici ton résumé", "Here's your summary");
-  const main = s
-    ? (s.short
-      ? L(`Tes engagements dépassent tes liquidités de <b class="am2">${shortN(s.short)}</b>.`, `Your commitments exceed your cash by <b class="am2">${shortN(s.short)}</b>.`)
-      : L(`Tu peux dépenser <b class="am2">${shortN(s.sts)}</b> sans toucher à tes engagements.`, `You can spend <b class="am2">${shortN(s.sts)}</b> without touching your commitments.`))
-    : L(`Tu as <b class="am2">${shortN(h.spent)}</b> de dépenses ce mois-ci.`, `You have <b class="am2">${shortN(h.spent)}</b> in spending this month.`);
-  const bullets = [];
-  if (h.nl > 0) bullets.push(L(`${h.nl} dette${h.nl > 1 ? "s" : ""} en retard`, `${h.nl} overdue debt${h.nl > 1 ? "s" : ""}`));
-  if (h.rD > 0) bullets.push(L(`${shortN(h.rD)} de dettes restantes`, `${shortN(h.rD)} of debts remaining`));
-  const dime = Engine.dimeStatus(S, today().slice(0, 7));
-  if (dime.remaining > 0) bullets.push(L(`${shortN(dime.remaining)} de dîme à verser`, `${shortN(dime.remaining)} of tithe to pay`));
-  if (h.shN > 0) bullets.push(L(`${h.shN} course${h.shN > 1 ? "s" : ""} à faire`, `${h.shN} shopping item${h.shN > 1 ? "s" : ""}`));
-  if (h.un > 0) bullets.push(L(`${shortN(h.un)} de revenus à affecter`, `${shortN(h.un)} of income to allocate`));
-  if (!bullets.length) bullets.push(L("Tout est calme pour le moment", "Everything is calm for now"));
-  const list = bullets.slice(0, 5).map((t) => `<li><span class="im-dot"></span><span>${t}</span></li>`).join("");
-  let el = document.getElementById("imsum");
-  if (!el) { el = document.createElement("div"); el.id = "imsum"; document.body.appendChild(el); }
-  el.innerHTML = `<div class="im-top"><button class="im-x" data-a="imclose" aria-label="Fermer">✕</button></div>
-    <div class="im-body">
-      <div class="im-kicker">${esc(hello)}${fromIdle ? " · " + L("en veille", "idle") : ""}</div>
-      <h2 class="im-title">${main}</h2>
-      <p class="im-sub">${L("Aperçu de ta situation.", "Snapshot of your situation.")}</p>
-      <ul class="im-list">${list}</ul>
-      <div class="im-actions">
-        <button class="pb" data-a="sts">${L("Prévision", "Forecast")}</button>
-        <button class="pp" data-a="imclose">${L("Continuer", "Continue")}</button>
-      </div>
-    </div>`;
-  requestAnimationFrame(() => el.classList.add("on"));
-}
-function closeImmersive() {
-  const el = document.getElementById("imsum");
-  if (!el) return;
-  el.classList.remove("on");
-  setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 320);
-  resetIdle();
-}
-
-/* ===== Dîme : enregistrer un versement ===== */
-function dimePaySheet() {
-  const ym = today().slice(0, 7), d = Engine.dimeStatus(S, ym);
-  sheet(`<h3 class="st">${L("Dîme", "Tithe")}</h3>
-    <p class="ss">${L("Suivi du mois en cours", "Current month tracking")}</p>
-    <div class="box soft">
-      <div class="kv"><span>${L("Base tithable", "Tithable base")}</span><b>${mdot(d.base)}</b></div>
-      <div class="kv"><span>${L("Dîme due", "Tithe due")}</span><b>${mdot(d.due)}</b></div>
-      <div class="kv"><span>${L("Déjà versée", "Already paid")}</span><b>${mdot(d.paid)}</b></div>
-      <div class="kv"><span>${L("Reste à verser", "Still to pay")}</span><b class="${d.remaining > 0 ? "rd" : "gr"}">${mdot(d.remaining)}</b></div>
-    </div>
-    ${d.remaining > 0 ? `
-    <div class="amtin"><input id="dm_m" type="number" inputmode="decimal" value="${d.remaining}"><em>${esc(S.set.devise)}</em></div>
-    ${S.acc.length ? `<div class="box"><div class="kv"><span>${L("Compte", "Account")}</span><select id="dm_c">${S.acc.map((a) => `<option value="${a.id}" ${a.id === defAcc() ? "selected" : ""}>${esc(a.nom)}</option>`).join("")}</select></div></div>` : ""}
-    <div class="two one"><button class="pp" id="dm_ok">${L("Marquer comme versée", "Mark as paid")}</button></div>` : `<p class="ss" style="margin-top:16px">${L("Dîme à jour pour ce mois.", "Tithe is up to date this month.")}</p><div class="two one"><button class="pp" data-a="close">${L("Fermer", "Close")}</button></div>`}`);
-  if ($("#dm_ok")) $("#dm_ok").onclick = () => {
-    const m = parseFloat($("#dm_m").value) || 0;
-    if (!(m > 0)) return toast(L("Montant requis", "Amount required"));
-    const o = { id: uid(), type: "DEP", libelle: L("Dîme", "Tithe"), montant: m, categorie: "DIME", compte: $("#dm_c") ? $("#dm_c").value : defAcc(), date: today(), moyen: S.set.moyen || "ESPECES", note: L("Versement dîme", "Tithe payment"), creeLe: rcNow() };
-    if (!guardOp((D2) => D2.exp.push(o))) return;
-    S.exp.push(o);
-    sync("saveExpense", o);
-    closeSheet();
-    render();
-    toast(L("Dîme enregistrée", "Tithe recorded"));
-  };
-}
-
 function accueil() {
   const h = homeStats(), hk = S.hk || "DEP", ha = S.ha || "", m = cowMsgs(h), pop = S.cp ? " pop" : "";
   S.cp = 0;
@@ -3854,7 +3788,7 @@ function accueil() {
   <div class="hamt${+ha > 0 ? " on" : ""}"><input id="h_amt" type="number" inputmode="decimal" placeholder="0" value="${esc(ha)}" style="width:${Math.max(1.2, String(ha).length + 0.2)}ch;font-size:${hfs(String(ha).length)}px"><em>${esc(S.set.devise)}</em><button class="hplus" data-a="hadd" aria-label="Ajouter">+</button></div>
   ${pillsRow()}
   <div class="hcards">${card("Dettes", h.rD, "debts", "", h.nl ? `<i class="hbadge" aria-label="${h.nl} en retard">${h.nl}</i>` : "", "dt c-dt")}
-  ${card("D\xE9penses", h.spent, "DEP", "", "", "c-dep")}${card("Revenus", h.inc, "REV", "", "", "c-rev")}${card("\xC9pargne", h.sav, "EPA", "", "", "c-epa")}${card("Courses", h.shV, "SHOP", "", pendMsgs("s").length ? `<i class="hbadge" style="background:var(--c-shop)" aria-label="propositions">${pendMsgs("s").length}</i>` : "", "c-shop")}</div>
+  ${card("D\xE9penses", h.spent, "DEP", "", "", "c-dep")}${card("Revenus", h.inc, "REV", "", "", "c-rev")}${card("\xC9pargne", h.sav, "EPA", "", "", "c-epa")}${card("Courses", h.shV, "SHOP", "", pendMsgs("s").length ? `<i class="hbadge" style="background:var(--c-shop)" aria-label="propositions">${pendMsgs("s").length}</i>` : "", "c-shop")}${(() => { const T = cfTotals(); return card(L("Confié", "Entrusted"), T.held + T.debt, "CONF", T.debt > 0 ? `<small class="zfoot" style="display:block;text-align:left;margin:2px 0 0">${L("dont", "incl.")} ${mdot(T.debt)} ${L("utilisés", "used")}</small>` : "", pendMsgs("f").length ? `<i class="hbadge" style="background:var(--c-shop)">${pendMsgs("f").length}</i>` : "", ""); })()}</div>
   
   </div>`;
 }
@@ -3908,14 +3842,15 @@ const custom = (k) => {
 const srcList = (t) => [.../* @__PURE__ */ new Set([...DEFS[t], ...custom(t === "REV" ? "sources" : "dests")])];
 
 function eView(e) {
+  if (/^c[fb]_/.test(String(e.id))) { const f = cfGet(String(e.id).split("_")[1]); return { ic: `<span class="ci" style="background:#8a8f9833">🤝</span>`, t: e.libelle || L("Argent confié", "Entrusted money"), s: L("Argent confié", "Entrusted money") + (f ? " · " + f.nom : ""), sg: e.montant >= 0 ? "+" : "\u2212", cls: e.montant >= 0 ? "gr" : "" }; }
   if (e.type === "AJU") return { ic: '<span class="ci" style="background:#8a8f9833">\u2696\uFE0F</span>', t: e.libelle || "Ajustement de solde", s: "R\xE9conciliation", sg: e.montant >= 0 ? "+" : "\u2212", cls: e.montant >= 0 ? "gr" : "" };
   if (e.type === "REV") return { ic: '<span class="ci" style="background:#4fbf6b22">\u{1F4B0}</span>', t: e.libelle || e.source || "Revenu", s: e.source || "Revenu", sg: "+", cls: "gr" };
   if (e.type === "EPA") return { ic: '<span class="ci" style="background:#4a8fe022">\u{1F3E6}</span>', t: e.libelle || e.source || "\xC9pargne", s: e.source || "\xC9pargne", sg: "", cls: "bl" };
   const c = CATS[e.categorie] || CATS.AUTRE;
-  return { ic: `<span class="ci" style="background:${c[2]}22">${c[1]}</span>`, t: e.libelle || c[0], s: c[0], sg: "\u2212", cls: "" };
+  return { ic: `<span class="ci" style="background:${c[2]}22">${c[1]}</span>`, t: e.libelle || c[0], s: /^cu_/.test(String(e.id)) ? L("Argent de ", "Money of ") + ((cfGet(String(e.id).split("_")[1]) || {}).nom || "") : c[0], sg: "\u2212", cls: "" };
 }
 const ACOL = { violet: ["#6c5ce7", "#9a8cff"], blue: ["#2f7bf0", "#62a8ff"], green: ["#1f9d5b", "#52c98b"], orange: ["#ee7d2c", "#ffb067"], pink: ["#d23fd8", "#f48cf7"], ink: ["#15151c", "#454552"] };
-const ATYPE = { CASH: ["Esp\xE8ces", "\u{1F4B5}"], BANK: ["Banque", "\u{1F3E6}"], MOMO: ["Mobile money", "\u{1F4F1}"], SAV: ["\xC9pargne", "\u{1F416}"], CONF: ["Confiance", "\u{1F91D}"], OTHER: ["Autre", "\u{1F45B}"] };
+const ATYPE = { CASH: ["Esp\xE8ces", "\u{1F4B5}"], BANK: ["Banque", "\u{1F3E6}"], MOMO: ["Mobile money", "\u{1F4F1}"], SAV: ["\xC9pargne", "\u{1F416}"], OTHER: ["Autre", "\u{1F45B}"] };
 let AC = {};
 const acOf = (id) => id ? S.acc.find((a) => a.id === id) : void 0;
 const accGrad = (c) => {
@@ -3944,74 +3879,18 @@ function defAcc() {
   return ok(S.ca) || ok(S.set.compteDef) || (S.acc[0] ? S.acc[0].id : "");
 }
 
-/** Dépense sur compte Confiance.
- * forOwner=true : demandé par le proche → pas de dette
- * forOwner=false : utilisé pour soi → crée/augmente une dette */
-function onConfianceSpend(exp, forOwner) {
-  if (!exp || exp.type !== "DEP" || !(+exp.montant > 0) || !exp.compte) return;
-  const a = acOf(exp.compte);
-  if (!a || a.type !== "CONF") return;
-  const who = (a.contact || a.nom || "").trim();
-  const amt = +exp.montant;
-  const tag = forOwner ? "confiance:owner:" + a.id : "confiance:self:" + a.id;
-  if (!exp.note) exp.note = "";
-  if (!String(exp.note).includes("confiance:")) {
-    exp.note = (exp.note ? exp.note + " · " : "") + (forOwner ? L("Pour", "For") + " " + who : L("Utilisé pour moi", "Used for myself")) + " · " + tag;
-    const ek = S.exp.findIndex((x) => x.id === exp.id);
-    if (ek >= 0) { S.exp[ek].note = exp.note; sync("saveExpense", S.exp[ek]); }
-  }
-  if (forOwner) {
-    shareSoon();
-    toast(L(`Dépensé pour ${who} · pas de dette`, `Spent for ${who} · no debt`));
-    return;
-  }
-  let debt = S.items.find((i) => i.type === "DETTE" && !st(i).solde && (i.compteEmprunt === a.id || String(i.notes || "").includes("confiance:" + a.id)));
-  if (!debt) {
-    debt = { id: uid(), type: "DETTE", nom: who, contact: who, montant: amt, echeance: "", notes: "Argent confié utilisé · confiance:" + a.id, creeLe: today(), supprime: false, mensualite: 0, jourEcheance: 0, priorite: "NORMALE", emprunt: true, compteEmprunt: a.id };
-    S.items.push(debt);
-    sync("saveItem", debt);
-  } else {
-    debt.montant = (+debt.montant || 0) + amt;
-    debt.emprunt = true;
-    debt.compteEmprunt = a.id;
-    sync("saveItem", debt);
-  }
-  shareSoon();
-  toast(L(`Dette de ${mdot(amt)} envers ${who}`, `Debt of ${mdot(amt)} toward ${who}`));
-}
-
-function askConfianceDest(exp, then) {
-  const a = acOf(exp && exp.compte);
-  if (!a || a.type !== "CONF") { if (then) then(); return; }
-  const who = a.contact || a.nom || L("le proche", "the owner");
-  sheet(`<h3 class="st">${L("Argent confié", "Entrusted money")}</h3>
-    <p class="ss">${L("Cette dépense sort du compte", "This expense comes from")} <b>${esc(a.nom)}</b>.</p>
-    <div style="margin-top:14px">
-      <button class="r" id="cf_me"><span class="ci" style="background:var(--soft)">🙋</span><span class="grow"><b>${L("Pour moi", "For me")}</b><small>${L("Je dois cet argent → une dette est créée", "I owe this money → a debt is created")}</small></span></button>
-      <button class="r" id="cf_own"><span class="ci" style="background:var(--soft)">🤝</span><span class="grow"><b>${L("Pour", "For")} ${esc(who)}</b><small>${L("À sa demande → pas de dette", "At their request → no debt")}</small></span></button>
-    </div>
-    <button class="pb" data-a="close" style="margin-top:16px;width:100%">${L("Annuler", "Cancel")}</button>`);
-  $("#cf_me").onclick = () => { closeSheet(); onConfianceSpend(exp, false); if (then) then(); };
-  $("#cf_own").onclick = () => { closeSheet(); onConfianceSpend(exp, true); if (then) then(); };
-}
-
 function accForm(id) {
   const e = id ? acOf(id) : null;
-  AC = e ? { ...e } : { id: uid(), nom: "", type: "BANK", couleur: "violet", solde: "", contact: "" };
+  AC = e ? { ...e } : { id: uid(), nom: "", type: "BANK", couleur: "violet", solde: "" };
   sheet(`<h3 class="st">${e ? "Modifier le compte" : "Nouveau compte"}</h3><p class="ss">Chaque d\xE9pense, revenu ou \xE9pargne est rattach\xE9 \xE0 un compte.</p>
   <div class="chips" style="margin-top:14px">${Object.entries(ATYPE).map(([k, v]) => `<button class="chip ${AC.type === k ? "on" : ""}" data-at="${k}">${v[1]} ${v[0]}</button>`).join("")}</div>
   <div class="avs">${Object.keys(ACOL).map((k) => `<button class="avb ${AC.couleur === k ? "on" : ""}" data-ac="${k}" aria-label="${k}"><span style="display:block;width:36px;height:36px;border-radius:50%;background:${accGrad({ couleur: k })}"></span></button>`).join("")}</div>
-  <div class="box"><div class="kv"><span>Nom</span><input id="a_n" placeholder="Ex. Compte courant" value="${esc(AC.nom)}"></div>
-  <div class="kv" id="a_contact_row" style="${AC.type === "CONF" ? "" : "display:none"}"><span>${L("Propriétaire", "Owner")}</span><input id="a_ct" placeholder="${L("Nom du proche", "Relative’s name")}" value="${esc(AC.contact || "")}"></div>
-  <div class="kv"><span>Solde de d\xE9part</span><input id="a_s" type="number" inputmode="decimal" placeholder="0" value="${AC.solde}"></div></div>
-  ${AC.type === "CONF" ? `<p class="ss">${L("Argent confié : dépense « pour moi » → dette ; « pour le proche » → pas de dette.", "Entrusted money: spend “for me” → debt; “for the owner” → no debt.")}</p>` : ""}
+  <div class="box"><div class="kv"><span>Nom</span><input id="a_n" placeholder="Ex. Compte courant" value="${esc(AC.nom)}"></div><div class="kv"><span>Solde de d\xE9part</span><input id="a_s" type="number" inputmode="decimal" placeholder="0" value="${AC.solde}"></div></div>
   <div class="two"><button class="pb" data-a="close">Annuler</button><button class="pp" id="ok">Enregistrer</button></div>${e ? `<button class="lk" data-a="delAcc" data-id="${id}">Supprimer le compte</button>` : ""}`);
   $("#ok").onclick = () => {
     const n = $("#a_n").value.trim();
     if (!n) return toast("Nom requis");
-    const ct = ($("#a_ct") && $("#a_ct").value.trim()) || "";
-    if (AC.type === "CONF" && !ct) return toast(L("Indique le nom du proche", "Enter the relative’s name"));
-    const o = { ...AC, nom: n, solde: parseFloat($("#a_s").value) || 0, contact: AC.type === "CONF" ? ct : (AC.contact || ""), creeLe: AC.creeLe || today() };
+    const o = { ...AC, nom: n, solde: parseFloat($("#a_s").value) || 0, creeLe: AC.creeLe || today() };
     const k = S.acc.findIndex((x) => x.id === o.id);
     k < 0 ? S.acc.push(o) : S.acc[k] = o;
     S.ca = o.id;
@@ -4272,8 +4151,7 @@ function accSheet() {
     <div class="fchips wrap">${chips}</div>
     <div class="acard">
       ${a.virt ? "" : `<button class="aedit" data-a="editAcc" data-id="${a.id}" aria-label="Modifier">${SVG('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>')}</button>`}
-      ${!a.virt && a.type === "CONF" ? SHBTN("c:" + a.id).replace('class="gtool"', 'class="gtool" style="position:absolute;top:14px;right:48px"') : ""}
-      <div class="an">${esc(a.nom)}${a.type === "CONF" && a.contact ? ` <small style="color:var(--mu);font-weight:500">· ${esc(a.contact)}</small>` : ""}</div>
+      <div class="an">${esc(a.nom)}</div>
       <div class="pbig ${bal < 0 ? "rd" : ""}">${bal < 0 ? "\u2212" : ""}${dot(Math.abs(bal))}<em>${esc(S.set.devise)}</em></div>
       ${barChart(vals, P2)}
       <div class="astats">
@@ -4421,8 +4299,7 @@ function advGo(key) {
   const a = Engine.nextActions(advCtx()).find((x) => x.key === key);
   if (!a) return render();
   const g = a.go;
-  if (key === "dime" || g.a === "dime") dimePaySheet();
-  else if (g.a === "zbb") zbbModal();
+  if (g.a === "zbb") zbbModal();
   else if (g.a === "sts") stsSheet();
   else if (g.a === "debt") detail(g.id);
   else if (g.a === "shop") { S.tab = "shop"; closeSheet(); render(); scrollTo(0, 0); }
@@ -4444,7 +4321,7 @@ function healthSheet() {
     ${gauge(L("Liquidité", "Liquidity"), l.value === null ? "—" : l.value + " " + L("mois", "mo"), l.value === null ? 0 : Math.min(100, l.value / l.target * 100), l.level, `${mdot(l.liquid)} ÷ ${mdot(l.monthlyOut)} ${L("par mois", "per month")}`, H.liquidity.formula)}
     ${gauge(L("Dettes", "Debts"), d.pct === null ? L("Aucune", "None") : d.pct + " %", d.pct || 0, d.level, d.pct === null ? L("Aucune dette en cours", "No debt at the moment") : `${mdot(d.done)} ${L("remboursés sur", "repaid of")} ${mdot(d.total)}`, d.formula)}
     ${gauge(L("Fonds d’urgence", "Emergency fund"), f.pct + " %", f.pct, f.level, `${mdot(f.saved)} / ${mdot(f.target)}`, f.formula)}
-    <div class="two"><button class="pb" data-a="dime">${L("Dîme", "Tithe")}</button><button class="pp" data-a="close">${L("Fermer", "Close")}</button></div>`);
+    <div class="two"><button class="pp" data-a="close">${L("Fermer", "Close")}</button></div>`);
 }
 
 function simDebt(id, x0) {
@@ -4626,6 +4503,10 @@ const SHBTN = (key) => `<button class="gtool" data-a="share" data-id="${key}" ar
 
 function sharePayload(key) {
   const [k, id] = key.split(":"), T = today(), base = { v: 1, l: S.set.lang === "en" ? "en" : "fr", f: S.set.nom || "", u: T, d: S.set.devise };
+  if (k === "f") {
+    const f = cfGet(id), c = cfData(f);
+    return { ...base, t: "f", n: f.nom, held: Math.max(0, c.held), debt: c.debt, dep: c.dep, beh: c.beh, mv: c.moves.slice(0, 10).map((m) => [m.d, m.k, Math.abs(m.v), m.k === "beh" ? String(m.t || "").slice(0, 40) : ""]) };
+  }
   if (k === "s") {
     const it = S.shop.map((i) => ({ i, n: sNext(i) })), PRN = { HAUTE: 3, NORMALE: 2, BASSE: 1 };
     const rows = it.filter((x) => x.i.lastBought === T || (x.n && x.n <= T)).slice(0, 60).map((x) => [x.i.nom, x.i.qte || "", x.i.lastBought === T ? 1 : 0, PRN[tk(x.i)] || 2]);
@@ -4635,17 +4516,6 @@ function sharePayload(key) {
     const i = itemOf(id), s = st(i), u = due(i);
     const h = S.tx.filter((t) => t.itemId === id && t.type === "PAIEMENT").sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3).map((t) => [t.date, t.montant]);
     return { ...base, t: "d", c: isC(i) ? 1 : 0, n: i.nom, a: i.montant, p: s.done, e: u && !u.next ? [u.ds, u.amount] : i.echeance && !s.solde ? [i.echeance, s.reste] : null, h };
-  }
-  if (k === "c") {
-    const a = acOf(id);
-    if (!a || a.type !== "CONF") return { ...base, t: "c", n: "", a: 0, p: 0, r: 0, h: [], aid: id };
-    const initial = +a.solde || 0;
-    const bal = typeof accBal === "function" ? accBal(a) : initial;
-    const used = Math.max(0, initial - bal);
-    const hist = S.exp.filter((e) => e.type === "DEP" && e.compte === a.id)
-      .sort((x, y) => String(y.date).localeCompare(String(x.date))).slice(0, 10)
-      .map((e) => [e.date, e.montant, e.libelle || "", String(e.note || "").includes("confiance:owner") ? 1 : 0]);
-    return { ...base, t: "c", n: a.contact || a.nom, a: initial, p: used, r: bal, h: hist, aid: a.id };
   }
   const g = goalGet(id), p = Engine.goalProgress(S, g, T);
   return { ...base, t: "g", n: goalName(g), a: g.cible, p: p.saved, e: g.date || null };
@@ -4665,7 +4535,7 @@ function shareSnapSheet(key) {
 function shareView(P, live) {
   S.set.lang = P.l; S.set.devise = P.d || "FCFA"; S.tab = "share";
   document.body.classList.add("shr"); applyTheme();
-  const m = (v) => dot(v) + "\xA0" + S.set.devise, pct = P.t === "s" ? ((P.it || []).length ? Math.round((P.it || []).filter((x) => x[2]).length / P.it.length * 100) : 0) : P.a > 0 ? Math.min(100, Math.round(P.p / P.a * 100)) : 0, left = Math.max(0, P.a - P.p);
+  const m = (v) => dot(v) + "\xA0" + S.set.devise, pct = P.t === "f" ? ((P.held + P.debt) > 0 ? Math.round(P.held / (P.held + P.debt) * 100) : 0) : P.t === "s" ? ((P.it || []).length ? Math.round((P.it || []).filter((x) => x[2]).length / P.it.length * 100) : 0) : P.a > 0 ? Math.min(100, Math.round(P.p / P.a * 100)) : 0, left = Math.max(0, P.a - P.p);
   const who = P.f ? esc(P.f) : L("ton contact", "your contact"), Who = P.f ? esc(P.f) : L("Ton contact", "Your contact");
   const kv = (a, b) => `<div class="kv"><span>${a}</span><b>${b}</b></div>`;
   let title, sub, rows, prog, big = null;
@@ -4683,14 +4553,14 @@ function shareView(P, live) {
     big = `${got} <span style="font-size:14px;opacity:.6">/ ${it.length} ${L("articles", "items")}</span>`;
     prog = !it.length ? L("Rien à acheter pour l’instant", "Nothing to buy for now") : got >= it.length ? L("Tout est acheté, merci !", "Everything is bought, thank you!") : L(`${pct} % déjà acheté`, `${pct}% already bought`);
     rows = it.map((x) => kv(esc(x[0]) + (x[1] ? " · " + esc(x[1]) : ""), x[2] ? L("Acheté ✓", "Bought ✓") : L("À acheter", "To buy"))).join("") || kv(L("Liste", "List"), L("vide", "empty"));
-  } else if (P.t === "c") {
-    title = L(`Argent confié · ${esc(P.n) || who}`, `Entrusted money · ${esc(P.n) || who}`);
-    sub = L(`${Who} garde cet argent pour toi. Tu peux proposer des courses à faire avec.`, `${Who} is holding this money for you. You can suggest shopping items to buy with it.`);
-    const remain = P.r != null ? P.r : Math.max(0, (P.a || 0) - (P.p || 0));
-    prog = remain <= 0 ? L("Plus rien en dépôt", "Nothing left on deposit") : L(`${dot(remain)} ${esc(S.set.devise)} encore disponibles`, `${dot(remain)} ${esc(S.set.devise)} still available`);
-    big = `${dot(remain)} <span style="font-size:14px;opacity:.6">${esc(S.set.devise)}</span>`;
-    rows = kv(L("Montant confié", "Amount entrusted"), m(P.a)) + kv(L("Déjà utilisé", "Already used"), m(P.p)) + kv(L("Reste disponible", "Still available"), m(remain)) +
-      ((P.h || []).map((x) => kv((x[3] ? L("Pour toi", "For you") : L("Utilisé", "Used")) + " · " + fdate(x[0]) + (x[2] ? " · " + esc(x[2]) : ""), m(x[1]))).join("") || "");
+  } else if (P.t === "f") {
+    title = L(`Ton argent chez ${who}`, `Your money with ${who}`);
+    sub = L(`Voici où en est l’argent que tu as confié à ${who}, mis à jour en direct.`, `Here is where the money you entrusted to ${who} stands, updated live.`);
+    big = `${dot(P.held + P.debt)} <span style="font-size:14px;opacity:.6">${esc(S.set.devise)}</span>`;
+    prog = L(`${pct} % gardé en sûreté`, `${pct}% kept safe`);
+    const MK = { dep: L("Dépôt", "Deposit"), ret: L("Remise", "Given back"), beh: L("Dépense à ta demande", "Spent at your request"), use: L(`Utilisé par ${who}`, `Used by ${who}`) };
+    rows = kv(L("Gardé en sûreté", "Kept safe"), m(P.held)) + (P.debt > 0 ? kv(L(`Utilisé par ${who}, à te rendre`, `Used by ${who}, to give back`), m(P.debt)) : "") + kv(L("Dépensé à ta demande", "Spent at your request"), m(P.beh)) + kv(L("Déjà confié", "Entrusted so far"), m(P.dep)) +
+      ((P.mv || []).length ? `<div class="kv"><span style="font-weight:700">${L("Derniers mouvements", "Latest movements")}</span><b></b></div>` + P.mv.map((x) => kv(`${MK[x[1]] || ""} · ${fdate(x[0])}${x[3] ? " · " + esc(x[3]) : ""}`, (x[1] === "dep" ? "+" : "\u2212") + m(x[2]))).join("") : "");
   } else {
     title = esc(P.n);
     sub = L(`${Who} partage cet objectif avec toi. Voici où il en est.`, `${Who} is sharing this goal with you. Here is how it is going.`);
@@ -4703,7 +4573,7 @@ function shareView(P, live) {
     : L("Instantané du", "Snapshot of") + " " + fdate(P.u) + " · " + L("lecture seule. Demande un lien à jour si besoin.", "read-only. Ask for a fresh link if needed.");
   let sent = "";
   try { sent = LIVE && localStorage.getItem("dg_msg_" + LIVE.id) || ""; } catch (e) {}
-  const cta = (P.t === "d" || P.t === "s" || P.t === "c") && LIVE && LIVE.url ? `<button class="pb" id="mvo" style="width:100%;margin-top:4px;font-size:14px;padding-left:10px;padding-right:10px;white-space:nowrap">${P.t === "s" || P.t === "c" ? L("Proposer une course…", "Suggest an item…") : P.c ? L("Rembourser ou régler…", "Repay or settle…") : L("Réclamer le reste ou autre chose…", "Claim the rest or something else…")}</button>${sent ? `<p class="zfoot">${L("Dernier message envoyé le", "Last message sent on")} ${fdate(sent)}</p>` : ""}` : "";
+  const cta = (P.t === "d" || P.t === "s" || P.t === "f") && LIVE && LIVE.url ? `<button class="pb" id="mvo" style="width:100%;margin-top:4px;font-size:14px;padding-left:10px;padding-right:10px;white-space:nowrap">${P.t === "f" ? L("Demander une dépense ou un retrait…", "Ask for a spend or a withdrawal…") : P.t === "s" ? L("Proposer une course…", "Suggest an item…") : P.c ? L("Rembourser ou régler…", "Repay or settle…") : L("Réclamer le reste ou autre chose…", "Claim the rest or something else…")}</button>${sent ? `<p class="zfoot">${L("Dernier message envoyé le", "Last message sent on")} ${fdate(sent)}</p>` : ""}` : "";
   $("#app").innerHTML = `<div class="shv"><small>${L("Suivi partagé", "Shared tracker")}</small><h2>${title}</h2><p class="ss" style="text-align:left;margin:-6px 0 14px">${sub}</p>
     <div class="pcard"><div style="font-size:24px;font-weight:700">${big || `${dot(P.p)} <span style="font-size:14px;opacity:.6">/ ${m(P.a)}</span>`}</div><div class="prt"><i style="width:${pct}%;background:var(--c1)"></i></div><div class="psub">${prog}</div></div>
     <div class="box">${rows}</div>
@@ -4711,7 +4581,7 @@ function shareView(P, live) {
     ${cta}
     ${CFG() ? `<button class="pb" id="shx" style="width:100%">${L("Ouvrir mon app", "Open my app")}</button>` : ""}</div>`;
   if ($("#shx")) $("#shx").onclick = () => { location.hash = ""; location.reload(); };
-  if ($("#mvo")) $("#mvo").onclick = () => ((P.t === "s" || P.t === "c") ? propSheet(P) : msgSheet(P));
+  if ($("#mvo")) $("#mvo").onclick = () => (P.t === "s" ? propSheet(P) : P.t === "f" ? askSheet(P) : msgSheet(P));
 }
 
 /* ===================================================================
@@ -4855,12 +4725,12 @@ function shareRefresh() {
 function shareSheet(key) {
   const live = (S.sh || []).find((x) => x.ref === key);
   if (live) return shareLiveSheet(live);
-  const isShop = key.startsWith("s:");
+  const isShop = key.startsWith("s:"), isFund = key.startsWith("f:");
   sheet(`<h3 class="st">${L("Partager", "Share")}</h3>
-    <p class="ss">${isShop ? L("Le destinataire voit ta liste de courses et peut proposer une course : rien n’est ajouté sans ta validation.", "The recipient sees your shopping list and can suggest an item: nothing is added without your approval.") : L("Le destinataire suit cet élément à tout moment, sans compte, et voit les mises à jour automatiquement.", "The recipient follows this item at any time, no account needed, and sees updates automatically.")}</p>
-    <div class="box soft"><div class="kv"><span>${L("Il voit", "They see")}</span><b>${isShop ? L("Les articles à acheter", "Items to buy") : L("Montants, paiements récents", "Amounts, recent payments")}</b></div><div class="kv"><span>${L("Il ne voit pas", "They do not see")}</span><b>${L("Le reste de tes données", "The rest of your data")}</b></div></div>
+    <p class="ss">${isFund ? L("La personne voit l’état de son argent en direct et peut demander une dépense ou un retrait : rien n’est fait sans ta validation.", "They see the state of their money live and can ask for a spend or a withdrawal: nothing is done without your approval.") : isShop ? L("Le destinataire voit ta liste de courses et peut proposer une course : rien n’est ajouté sans ta validation.", "The recipient sees your shopping list and can suggest an item: nothing is added without your approval.") : L("Le destinataire suit cet élément à tout moment, sans compte, et voit les mises à jour automatiquement.", "The recipient follows this item at any time, no account needed, and sees updates automatically.")}</p>
+    <div class="box soft"><div class="kv"><span>${L("Il voit", "They see")}</span><b>${isFund ? L("Le solde de son argent et les mouvements", "The balance of their money and movements") : isShop ? L("Les articles à acheter", "Items to buy") : L("Montants, paiements récents", "Amounts, recent payments")}</b></div><div class="kv"><span>${L("Il ne voit pas", "They do not see")}</span><b>${L("Le reste de tes données", "The rest of your data")}</b></div></div>
     <p class="zfoot">${L("Toute personne qui a le lien peut le consulter. Tu peux arrêter le partage à tout moment.", "Anyone with the link can view it. You can stop sharing at any time.")}</p>
-    <div class="two">${isShop ? "" : `<button class="pb" id="shs">${L("Instantané", "Snapshot")}</button>`}<button class="pp" id="shl">${isShop ? L("Créer le lien en direct", "Create the live link") : L("Lien en direct", "Live link")}</button></div>`);
+    <div class="two">${isShop || isFund ? "" : `<button class="pb" id="shs">${L("Instantané", "Snapshot")}</button>`}<button class="pp" id="shl">${isShop || isFund ? L("Créer le lien en direct", "Create the live link") : L("Lien en direct", "Live link")}</button></div>`);
   if ($("#shs")) $("#shs").onclick = () => shareSnapSheet(key);
   $("#shl").onclick = () => {
     const P = sharePayload(key), rec = { id: rndId(), kind: key[0], ref: key, snap: JSON.stringify(P), maj: rcNow(), vues: 0 };
@@ -4973,21 +4843,13 @@ const noLrm = (t) => String(t || "").replace(/^\u200E/, "");
 const msgRef = (m) => m.ref || ((S.sh || []).find((x) => x.id === m.shareId) || {}).ref || "";
 const msgItem = (m) => { const r = msgRef(m); return r.startsWith("d:") ? itemOf(r.slice(2)) : null; };
 const msgGoal = (m) => { const r = msgRef(m); return r.startsWith("g:") ? goalGet(r.slice(2)) : null; };
-const msgTarget = (m) => {
-  const r = msgRef(m);
-  if (r.startsWith("s:")) return { kind: "s", id: "all", nom: L("Courses", "Shopping") };
-  if (r.startsWith("c:")) {
-    const a = acOf(r.slice(2));
-    return { kind: "c", id: r.slice(2), nom: (a && (a.contact || a.nom)) || L("Argent confié", "Entrusted money"), conf: true };
-  }
-  const i = msgItem(m); if (i) return { kind: "d", id: i.id, nom: i.nom };
-  const g = msgGoal(m); return g ? { kind: "g", id: g.id, nom: goalName(g) } : null;
-};
+const msgTarget = (m) => { const r0 = msgRef(m); if (r0.startsWith("f:")) { const f0 = cfGet(r0.slice(2)); return f0 ? { kind: "f", id: f0.id, nom: f0.nom } : null; } if (msgRef(m).startsWith("s:")) return { kind: "s", id: "all", nom: L("Courses", "Shopping") }; const i = msgItem(m); if (i) return { kind: "d", id: i.id, nom: i.nom }; const g = msgGoal(m); return g ? { kind: "g", id: g.id, nom: goalName(g) } : null; };
 const msgsForRef = (ref) => (S.ms || []).filter((m) => !m.traite && msgRef(m) === ref);
 const msgsFor = (itemId) => msgsForRef("d:" + itemId);
 
 function msgHead(m, t) {
   const who = noLrm(m.nom) || t.nom;
+  if (m.kind === "fundask") return m.total ? [`${who} demande à retirer tout son argent`, `${who} asks to withdraw all their money`] : [`${who} demande ${mdot(m.montant)} sur son argent`, `${who} asks for ${mdot(m.montant)} from their money`];
   if (m.kind === "shop") { const w = noLrm(m.nom) || L("Quelqu’un", "Someone"), n = noLrm(m.note); return [`${w} propose : ${n}`, `${w} suggests: ${n}`]; }
   if (m.kind === "reopen") return [`${who} demande un nouveau lien de partage`, `${who} asks for a new share link`];
   const amt = m.total && t.kind === "d" ? st(itemOf(t.id)).reste : m.montant, what = m.total ? [`la totalité (${mdot(amt)})`, `everything (${mdot(amt)})`] : [mdot(amt), mdot(amt)];
@@ -5011,7 +4873,7 @@ function msgCard(m) {
     ${note ? `<p class="zfoot" style="text-align:left;margin:6px 0 0">« ${esc(note)} »</p>` : ""}
     <div class="two" style="margin-top:10px"><button class="pb" data-a="msgread" data-id="${m.id}">${L("Ignorer", "Dismiss")}</button><button class="pp" data-a="msgdo" data-id="${m.id}">${m.kind === "reopen" ? L("Repartager", "Share again") : m.kind === "claim" ? L("Régler", "Pay") : L("Enregistrer", "Record")}</button></div></div>`;
 }
-function msgDone(m) { m.traite = true; m.supprime = true; sync("saveMessage", { id: m.id, traite: true, supprime: true }); sync("setDeleted", "ms", m.id, true); S.ms = (S.ms || []).filter((x) => x.id !== m.id); }
+function msgDone(m) { m.traite = true; sync("saveMessage", { id: m.id, traite: true }); }
 
 /* côté destinataire : envoi + retour toujours visible dans la page ou la feuille */
 async function msgPost(extra) {
@@ -5136,7 +4998,8 @@ const MSG_ICO = {
   pay: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
   claim: '<path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/>',
   reopen: '<path d="M10 14a4 4 0 005.7 0l2.6-2.6a4 4 0 00-5.7-5.7L11.5 6.8"/><path d="M14 10a4 4 0 00-5.7 0L5.7 12.6a4 4 0 005.7 5.7l1.1-1.1"/>',
-  shop: '<circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 4h2.5l2.2 10.5h9.6L19.5 8H6.2"/>'
+  shop: '<circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 4h2.5l2.2 10.5h9.6L19.5 8H6.2"/>',
+  fundask: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>'
 };
 function msgCardRow(m, isNew) {
   const t = msgTarget(m), note = noLrm(m.note), chip = isNew ? `<span class="mc-s n">${L("Nouveau", "New")}</span>` : `<span class="mc-s">${m.traite ? L("Traité", "Handled") : L("À traiter", "To handle")}</span>`;
@@ -5156,22 +5019,22 @@ function msgDetail(id) {
   const m = (S.ms || []).find((x) => x.id === id), t = m && msgTarget(m);
   if (!m || !t) return msgListSheet();
   if (!m.lu && !m.traite) { m.lu = true; sync("saveMessage", { id: m.id, lu: true }); render(); }
-  const note = noLrm(m.note), nm = noLrm(m.nom), act = m.kind === "reopen" ? L("Repartager", "Share again") : m.kind === "claim" ? L("Régler", "Pay") : m.kind === "shop" ? L("Ajouter", "Add") : L("Enregistrer", "Record");
-  const go = t.kind === "d" ? L("Voir la dette", "View the debt") : t.kind === "g" ? L("Voir l’objectif", "View the goal") : L("Voir les courses", "View shopping");
+  const note = noLrm(m.note), nm = noLrm(m.nom), act = m.kind === "fundask" ? L("Sa dépense", "Their spend") : m.kind === "reopen" ? L("Repartager", "Share again") : m.kind === "claim" ? L("Régler", "Pay") : m.kind === "shop" ? L("Ajouter", "Add") : L("Enregistrer", "Record");
+  const go = t.kind === "f" ? L("Voir son argent", "See their money") : t.kind === "d" ? L("Voir la dette", "View the debt") : t.kind === "g" ? L("Voir l’objectif", "View the goal") : L("Voir les courses", "View shopping");
   sheet(`<h3 class="st">${esc(LA(msgHead(m, t)))}</h3><p class="ss">${nm ? esc(nm) + " · " : ""}${msgWhen(m)}${m.traite ? " · " + L("traité", "handled") : ""}</p>
     ${note && m.kind !== "shop" ? `<div class="box" style="padding:14px 16px"><p style="margin:0;white-space:pre-wrap;text-align:left">${esc(note)}</p></div>` : ""}
     ${m.kind === "shop" && m.montant > 1 ? `<div class="box"><div class="kv"><span>${L("Quantité", "Quantity")}</span><b>${m.montant}</b></div></div>` : ""}
+    ${m.kind === "fundask" && !m.traite ? `<button class="inl" data-a="msgret" data-id="${m.id}">${L("Lui remettre de l’argent", "Give them money")} →</button>` : ""}
     <button class="inl" data-a="msgview" data-id="${m.id}">${go} →</button>
     <div class="two">${m.traite ? `<button class="pb" data-a="msglist">${L("Retour", "Back")}</button>` : `<button class="pb" data-a="msgskip2" data-id="${m.id}">${L("Ignorer", "Dismiss")}</button><button class="pp" data-a="msgact" data-id="${m.id}">${act}</button>`}</div>`);
 }
 function shopAddFrom(m) {
-  const r = msgRef(m);
-  const confId = r.startsWith("c:") ? r.slice(2) : "";
-  const o = { id: uid(), nom: noLrm(m.note), qte: m.montant > 1 ? String(m.montant) : "", prix: 0, freq: 0, lastBought: "", priorite: "NORMALE", date: today(), creeLe: rcNow(), compte: confId || "", note: confId ? "confiance:owner:" + confId : "" };
-  S.shop.push(o); sync("saveShop", o); msgDone(m); render(); toast(L("Course ajoutée", "Item added") + (confId ? " · " + L("compte confié", "entrusted account") : ""));
+  const o = { id: uid(), nom: noLrm(m.note), qte: m.montant > 1 ? String(m.montant) : "", prix: 0, freq: 0, lastBought: "", priorite: "NORMALE", date: today(), creeLe: rcNow() };
+  S.shop.push(o); sync("saveShop", o); msgDone(m); render(); toast(L("Course ajoutée", "Item added"));
 }
 function msgAct(m) {
   const i = msgItem(m);
+  if (m.kind === "fundask") { const f = cfGet(msgTarget(m).id); msgDone(m); render(); return cfMove(f.id, "beh", { amount: m.total ? Math.max(0, cfData(f).held) : m.montant, note: noLrm(m.note) }); }
   if (m.kind === "shop") { shopAddFrom(m); return msgListSheet(); }
   msgDone(m); render();
   if (m.kind === "reopen") shareSheet(msgRef(m));
@@ -5182,6 +5045,7 @@ function msgView(m) {
   const t = msgTarget(m);
   if (t.kind === "d") detail(t.id);
   else if (t.kind === "g") goalSheet(t.id);
+  else if (t.kind === "f") cfSheet(t.id);
   else { S.tab = "shop"; closeSheet(); render(); scrollTo(0, 0); }
 }
 const pillsRow = () => {
@@ -5207,7 +5071,8 @@ const BI = {
   shield: '<path d="M12 3l8 3v6c0 4.5-3.2 7.6-8 9-4.8-1.4-8-4.5-8-9V6z"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
-  right: '<path d="M9 6l6 6-6 6"/>'
+  right: '<path d="M9 6l6 6-6 6"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>'
 };
 const bi = (k) => `<svg class="bi" viewBox="0 0 24 24" aria-hidden="true">${BI[k] || BI.alert}</svg>`;
 const BIK = { alloc: "plus", dime: "heart", msg: "msg", late: "alert", tension: "alert", pending: "sync", soon: "due", goal: "goal" };
@@ -5225,7 +5090,7 @@ function briefCtx() {
     dueWeek: dues.filter((u) => u.days >= 0 && u.days <= 7).length + tn.filter((x) => x.date <= W).length,
     pendingN: c.pendingN, msgNew: pendMsgs().filter((m) => !m.lu).length,
     shopToday: sh.filter((x) => x.n <= T).length, shopHigh: sh.filter((x) => x.n <= T && tk(x.i) === "HAUTE").length,
-    goalsLate: c.goalsLate.length, sts: stsData().sts,
+    goalsLate: c.goalsLate.length, sts: stsData().sts, held: Engine.custodyHeld(S),
     debtTotal: sum(ds, (i) => i.montant), debtDone: sum(ds, (i) => st(i).done), fuSaved: Engine.goalSaved(S, fu), fuTarget: fu.cible
   };
 }
@@ -5244,6 +5109,7 @@ function factView(f) {
     case "goal": return { ic: "goal", t: L("Objectifs en retard", "Goals behind"), v: n, c: L(`${n} objectif${s} en retard`, `${n} goal${s} behind`) };
     case "cash": return { ic: "cash", t: L("Disponible à dépenser", "Safe to spend"), v: mdot(f.amount), c: L(`${mdot(f.amount)} à dépenser`, `${mdot(f.amount)} to spend`) };
     case "debt": return { ic: "debt", t: L("Dettes à rembourser", "Debts to repay"), v: shortN(f.amount) + " " + S.set.devise, bar: f.pct, s: L(`${f.pct} % remboursé`, `${f.pct}% repaid`), c: L(`${shortN(f.amount)} ${S.set.devise} de dettes à rembourser`, `${shortN(f.amount)} ${S.set.devise} of debt to repay`) };
+    case "held": return { ic: "lock", t: L("Argent confié", "Entrusted money"), v: mdot(f.amount), c: L(`${mdot(f.amount)} confiés par des proches`, `${mdot(f.amount)} entrusted by relatives`) };
     case "fund": return { ic: "shield", t: L("Fonds d’urgence", "Emergency fund"), v: f.pct + " %", bar: f.pct, c: L(`${f.pct} % de ton fonds d’urgence`, `${f.pct}% of your emergency fund`) };
   }
   return { ic: "alert", t: f.k, v: "", c: f.k };
@@ -5265,6 +5131,7 @@ function briefGo(k) {
   else if (k === "late" || k === "due" || k === "debt") tab("debts");
   else if (k === "alloc" || k === "dime") zbbModal();
   else if (k === "msg") msgListSheet();
+  else if (k === "held") cfListSheet();
   else if (k === "shop") tab("shop");
   else if (k === "goal" || k === "fund") tab("exp", "EPA");
 }
@@ -5305,6 +5172,135 @@ function maybeBrief() {
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#brief")) closeBrief(); });
 
+/* ===================================================================
+   ARGENT CONFIÉ : plusieurs proches, un seul endroit. Jamais compté dans ton disponible.
+   =================================================================== */
+const cfGet = (id) => (S.cf || []).find((f) => f.id === id);
+const cfData = (f) => Engine.custody(S, f);
+const cfTotals = () => { const c = (S.cf || []).map(cfData); return { held: sum(c, (x) => Math.max(0, x.held)), debt: sum(c, (x) => x.debt), n: c.length }; };
+const CFR = {};
+/* Dette « argent confié » : recalculée à partir des dépenses faites avec son argent (jamais de décalage possible) */
+function cfReconcile() {
+  (S.cf || []).forEach((f) => {
+    const c = Engine.custody(S, f), id = "cd_" + f.id;
+    let it = S.items.find((i) => i.id === id), ch = false;
+    if (!it && c.used > 0) { it = { id, type: "DETTE", nom: f.nom, contact: "", montant: c.used, echeance: "", notes: "Argent confié", creeLe: rcNow(), priorite: "HAUTE", mensualite: 0, jourEcheance: 0 }; S.items.push(it); ch = true; }
+    else if (it) { if (it.montant !== c.used) { it.montant = c.used; ch = true; } if (it.nom !== f.nom) { it.nom = f.nom; ch = true; } }
+    if (ch && (!CFR[id] || Date.now() - CFR[id] > 30000)) { CFR[id] = Date.now(); sync("saveItem", it); }
+  });
+}
+const CFK = () => ({ dep: L("Dépôt", "Deposit"), ret: L("Remise", "Given back"), beh: L("Dépense pour lui/elle", "Spent for them"), use: L("Utilisé par moi", "Used by me") });
+const cfKv = (a, b) => `<div class="kv"><span>${a}</span><b>${b}</b></div>`;
+
+function cfRow(f) {
+  const c = cfData(f), shared = (S.sh || []).some((x) => x.ref === "f:" + f.id);
+  return `<button class="mc" data-a="cfopen" data-id="${f.id}"><span class="mc-i" style="font-weight:700;font-size:15px">${esc((f.nom || "?").trim().charAt(0).toUpperCase())}</span>
+    <span class="mc-b"><span class="mc-t">${esc(f.nom)}${msgBadge("f:" + f.id)}</span><span class="mc-m"><span>${L("Gardé", "Held")} ${mdot(Math.max(0, c.held))}${c.debt > 0 ? " · " + L("Utilisé", "Used") + " " + mdot(c.debt) : ""}</span>${shared ? `<span class="mc-s">${L("Partagé", "Shared")}</span>` : ""}</span></span>
+    <span style="font-weight:700;font-size:14px">${mdot(c.owed)}</span></button>`;
+}
+function cfListSheet() {
+  const T = cfTotals(), fs = S.cf || [];
+  sheet(`<h3 class="st">${L("Argent confié", "Entrusted money")}</h3><p class="ss">${L("L’argent que des proches te laissent en garde. Il n’est jamais compté dans ton disponible.", "Money relatives leave with you. It is never counted in your spendable cash.")}</p>
+    <div class="box">${cfKv(L("Gardé pour eux", "Held for them"), mdot(T.held))}${cfKv(L("Utilisé, à leur rendre", "Used, to give back"), mdot(T.debt))}${cfKv(L("Total qui leur revient", "Total owed to them"), mdot(T.held + T.debt))}</div>
+    ${fs.length ? fs.map(cfRow).join("") : `<p class="zfoot" style="text-align:center;padding:16px 0">${L("Personne pour l’instant. Ajoute la première personne qui te confie de l’argent.", "Nobody yet. Add the first person who leaves money with you.")}</p>`}
+    <div class="two"><button class="pb" data-a="close">${L("Fermer", "Close")}</button><button class="pp" data-a="cfnew">+ ${L("Personne", "Person")}</button></div>`);
+}
+function cfSheet(fid) {
+  const f = cfGet(fid);
+  if (!f) return cfListSheet();
+  const c = cfData(f), K = CFK(), who = esc(f.nom);
+  const mv = c.moves.slice(0, 15).map((m) => `<button class="mr" data-a="cfmv" data-id="${m.id}"><span>${K[m.k]} · ${fdate(m.d)}${m.t && (m.k === "beh" || m.k === "use") ? " · " + esc(m.t.length > 22 ? m.t.slice(0, 21) + "…" : m.t) : ""}</span><b class="${m.v < 0 ? "" : "gr"}">${m.v < 0 ? "−" : "+"}${mdot(Math.abs(m.v))}</b></button>`).join("");
+  const pend = msgsForRef("f:" + fid);
+  sheet(`<h3 class="st" style="padding:0 84px">${who}</h3><p class="ss">${L("Ce qui lui revient", "What is owed to them")}</p>
+    <div class="mid"><div style="font-size:24px;font-weight:700">${mdot(c.owed)}</div><div class="cap2">${L("gardé + utilisé à rendre", "held + used to give back")}</div></div>
+    <div class="box">${cfKv(c.held < 0 ? L("Avancé pour lui/elle", "Advanced for them") : L("Gardé en sûreté", "Held safely"), mdot(c.held))}${cfKv(L("Utilisé par moi (à rendre)", "Used by me (to give back)"), mdot(c.debt))}${cfKv(L("Dépensé à sa demande", "Spent at their request"), mdot(c.beh))}${cfKv(L("Déjà confié", "Entrusted so far"), mdot(c.dep))}</div>
+    ${c.item ? `<button class="inl" data-a="debt" data-id="${c.item.id}">${L("Voir la dette correspondante", "View the matching debt")} →</button>` : ""}
+    ${pend.length ? `<div class="box" style="padding:4px 0;margin:10px 0">${pend.map(msgRow).join("")}</div>` : ""}
+    <div class="cfg"><button class="pb" data-a="cfmove" data-id="${fid}:dep">+ ${L("Dépôt reçu", "Deposit")}</button><button class="pb" data-a="cfmove" data-id="${fid}:ret">${L("Remise", "Give back")}</button><button class="pb" data-a="cfmove" data-id="${fid}:beh">${L("Sa dépense", "Their spend")}</button><button class="pb" data-a="cfmove" data-id="${fid}:use">${L("J’ai utilisé", "I used it")}</button></div>
+    <p class="zfoot" style="text-align:left">${L("Sa dépense : faite à sa demande, sur son argent (ce n’est pas ta dépense). J’ai utilisé : pour toi, avec son argent, elle s’ajoute à tes dettes.", "Their spend: done at their request with their money (not your expense). I used it: for you, with their money; it is added to what you owe.")}</p>
+    <div class="hl">${L("Mouvements", "Movements")}</div>${mv || `<p class="zfoot" style="text-align:left">${L("Aucun mouvement pour l’instant.", "No movement yet.")}</p>`}
+    <div class="two"><button class="pb" data-a="cflist">${L("Retour", "Back")}</button></div>`);
+  $("#sh").insertAdjacentHTML("afterbegin", `<div class="gtools">${SHBTN("f:" + fid)}<button class="gtool" data-a="cfedit" data-id="${fid}" aria-label="${L("Modifier", "Edit")}" title="${L("Modifier", "Edit")}"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div>`);
+}
+function cfForm(id) {
+  const e = id ? cfGet(id) : null;
+  sheet(`<h3 class="st">${e ? L("Modifier", "Edit") : L("Nouvelle personne", "New person")}</h3><p class="ss">${L("Quelqu’un qui te confie de l’argent à garder.", "Someone who leaves money with you to keep.")}</p>
+    <div class="box"><div class="kv"><span>${L("Prénom ou nom", "Name")}</span><input id="cf_nm" maxlength="40" value="${e ? esc(e.nom) : ""}"></div><div class="kv"><span>${L("Note", "Note")}</span><input id="cf_nt" maxlength="120" placeholder="${L("Facultatif", "Optional")}" value="${e ? esc(e.notes || "") : ""}"></div></div>
+    <div class="two"><button class="pb" data-a="${e ? "cfopen" : "cflist"}" data-id="${e ? e.id : ""}">${L("Annuler", "Cancel")}</button><button class="pp" id="cf_ok">${L("Enregistrer", "Save")}</button></div>
+    ${e && !cfData(e).moves.length ? `<button class="lk" data-a="cfdel" data-id="${e.id}" style="color:var(--rd)">${L("Supprimer cette personne", "Delete this person")}</button>` : ""}`);
+  $("#cf_ok").onclick = () => {
+    const nom = $("#cf_nm").value.trim();
+    if (!nom) return toast(L("Indique un nom", "Enter a name"));
+    const f = e ? { ...e, nom, notes: $("#cf_nt").value.trim() } : { id: uid(), nom, notes: $("#cf_nt").value.trim(), creeLe: rcNow() };
+    S.cf = (S.cf || []).filter((x) => x.id !== f.id).concat([f]);
+    render(); sync("saveFund", f); toast(L("Enregistré", "Saved")); cfSheet(f.id);
+  };
+}
+function cfMove(fid, kind, pre) {
+  const f = cfGet(fid);
+  if (!f) return cfListSheet();
+  const c = cfData(f), nm = f.nom, held = Math.max(0, c.held);
+  const TT = { dep: [`Dépôt reçu de ${nm}`, `Deposit from ${nm}`], ret: [`Remise à ${nm}`, `Giving back to ${nm}`], beh: [`Dépense pour ${nm}`, `Spending for ${nm}`], use: ["J’ai utilisé son argent", "I used their money"] }[kind];
+  const SUB = { dep: ["L’argent entre dans le compte choisi. Ce n’est pas un revenu : aucune dîme.", "The money goes into the chosen account. It is not income: no tithe."],
+    ret: ["L’argent sort du compte choisi pour lui être rendu. Ce n’est pas une dépense.", "The money leaves the chosen account to be given back. It is not an expense."],
+    beh: ["Dépensé à sa demande, sur son argent. Ce n’est pas ta dépense et ça ne devient pas une dette.", "Spent at their request with their money. Not your expense and it does not become a debt."],
+    use: ["Pour toi, avec son argent : c’est ta dépense, et le montant s’ajoute automatiquement à tes dettes envers lui/elle.", "For you, with their money: it is your expense and the amount is automatically added to what you owe them."] }[kind];
+  let acc = (pre && pre.acc) || defAcc(), cat = "AUTRE";
+  sheet(`<h3 class="st">${LA(TT)}</h3><p class="ss">${LA(SUB)}</p>
+    <div class="amtin"><input id="cf_m" type="number" inputmode="decimal" placeholder="0" value="${pre && pre.amount ? pre.amount : ""}"><em>${esc(S.set.devise)}</em></div>
+    ${kind === "use" ? `<div class="chips">${Object.entries(CATS).map(([k, v]) => `<button class="chip cfc ${k === cat ? "on" : ""}" data-cc="${k}">${v[1]} ${v[0]}</button>`).join("")}</div>` : ""}
+    ${S.acc.length ? `<div class="hl" style="text-align:center">${L("Compte", "Account")}</div><div class="chips">${S.acc.map((a) => `<button class="chip cfa ${a.id === acc ? "on" : ""}" data-ca="${a.id}">${accIc(a)} ${esc(a.nom)}</button>`).join("")}</div>` : ""}
+    <div class="box"><div class="kv"><span>${L("Libellé", "Label")}</span><input id="cf_l" placeholder="${kind === "use" ? L("Ce que j’ai acheté", "What I bought") : L("Facultatif", "Optional")}" value="${pre && pre.note ? esc(pre.note) : ""}"></div><div class="kv"><span>Date</span><input id="cf_d" type="date" value="${today()}"></div><div class="kv"><span>${L("Note", "Note")}</span><input id="cf_n" placeholder="${L("Facultatif", "Optional")}"></div></div>
+    <div class="two"><button class="pb" data-a="cfopen" data-id="${fid}">${L("Annuler", "Cancel")}</button><button class="pp" id="cf_ok">${L("Enregistrer", "Save")}</button></div>`);
+  const pick = (cls, key, set) => document.querySelectorAll("." + cls).forEach((b) => b.onclick = () => { set(b.dataset[key]); document.querySelectorAll("." + cls).forEach((x) => x.classList.toggle("on", x === b)); });
+  pick("cfa", "ca", (v) => { acc = v; }); pick("cfc", "cc", (v) => { cat = v; });
+  $("#cf_ok").onclick = () => {
+    const v = parseFloat($("#cf_m").value), d = $("#cf_d").value;
+    if (!(v > 0) || !d) return toast(L("Montant et date requis", "Amount and date required"));
+    if (kind !== "dep" && v > held && !confirm(L(`Cela dépasse l’argent gardé pour ${nm} (${mdot(held)}). Continuer quand même ?`, `This exceeds the money held for ${nm} (${mdot(held)}). Continue anyway?`))) return;
+    const lab = $("#cf_l").value.trim(), pfx = kind === "dep" || kind === "ret" ? "cf_" : kind === "beh" ? "cb_" : "cu_";
+    const base = { id: pfx + fid + "_" + uid(), compte: acc, date: d, moyen: "", note: $("#cf_n").value.trim(), creeLe: rcNow(), categorie: "AUTRE" };
+    const o = kind === "use" ? { ...base, type: "DEP", montant: v, libelle: lab, categorie: cat }
+      : { ...base, type: "AJU", montant: kind === "dep" ? v : -v, libelle: lab || (kind === "dep" ? L("Dépôt", "Deposit") : kind === "ret" ? L("Remise", "Give back") : L("Dépense pour ", "Spending for ") + nm) };
+    if (!guardOp((D2) => D2.exp.push(o))) return;
+    S.exp.push(o); render(); sync("saveExpense", o);
+    toast(kind === "use" ? L("Ajouté à tes dettes envers ", "Added to what you owe ") + nm : L("Enregistré", "Saved"));
+    cfSheet(fid);
+  };
+}
+function cfMvInfo(id) {
+  const e = S.exp.find((x) => x.id === id), fid = String(id).split("_")[1];
+  if (!e) return cfListSheet();
+  const K = CFK(), k = String(id).startsWith("cu_") ? "use" : String(id).startsWith("cb_") ? "beh" : e.montant >= 0 ? "dep" : "ret";
+  sheet(`<h3 class="st">${K[k]}</h3><p class="ss">${fdate(e.date)}</p>
+    <div class="box">${cfKv(L("Montant", "Amount"), mdot(Math.abs(e.montant)))}${e.libelle ? cfKv(L("Libellé", "Label"), esc(e.libelle)) : ""}${e.note ? cfKv(L("Note", "Note"), esc(e.note)) : ""}</div>
+    ${k === "use" ? `<p class="zfoot" style="text-align:left">${L("Si tu supprimes ce mouvement, la dette correspondante diminue d’autant.", "If you delete this movement, the matching debt goes down accordingly.")}</p>` : ""}
+    <div class="two"><button class="pb" data-a="cfopen" data-id="${fid}">${L("Retour", "Back")}</button><button class="pp" data-a="cfmvdel" data-id="${id}" style="background:var(--rd)">${L("Supprimer", "Delete")}</button></div>`);
+}
+/* Côté destinataire : demander une dépense ou un retrait (un message ; le propriétaire décide) */
+function askSheet(P) {
+  const who = P.f ? esc(P.f) : L("ton contact", "your contact"), Who = who.charAt(0).toUpperCase() + who.slice(1), held = P.held, m = (v) => dot(v) + "\xA0" + S.set.devise;
+  let all = false;
+  sheet(`<h3 class="st">${L("Demander une dépense ou un retrait", "Ask for a spend or a withdrawal")}</h3><p class="ss">${L(`Écris à ${who} ce que tu souhaites faire avec ton argent. Rien n’est fait ici : c’est un simple message, ${who} décide.`, `Tell ${who} what you would like to do with your money. Nothing happens here: it is just a message, ${who} decides.`)}</p>
+    <div class="chips">${held > 0 ? `<button class="chip" id="mt">${L("Tout retirer", "Withdraw all")} · ${m(held)}</button>` : ""}<button class="chip on" id="mf">${L("Un montant", "An amount")}</button></div>
+    <div class="amtin" id="amw"><input id="mv_a" type="number" inputmode="decimal" placeholder="0"><em>${esc(S.set.devise)}</em></div>
+    <div class="box"><div class="kv"><span>${L("Ton prénom", "Your name")}</span><input id="mv_w" maxlength="40"></div><textarea id="mv_n" rows="3" maxlength="300" placeholder="${L("Pour quoi ? (facultatif)", "What for? (optional)")}" style="width:100%;background:transparent;border:0;color:inherit;font:inherit;padding:12px 14px;resize:none;box-sizing:border-box"></textarea></div>
+    <p id="mv_st" class="zfoot" style="display:none;color:var(--rd);font-weight:600"></p>
+    <div class="two"><button class="pb" data-a="close">${L("Annuler", "Cancel")}</button><button class="pp" id="mv_ok">${L("Envoyer", "Send")}</button></div>`);
+  const mode = (x) => { all = x; $("#amw").style.display = x ? "none" : "block"; if ($("#mt")) $("#mt").classList.toggle("on", x); $("#mf").classList.toggle("on", !x); };
+  if ($("#mt")) $("#mt").onclick = () => mode(true);
+  $("#mf").onclick = () => mode(false);
+  $("#mv_ok").onclick = async () => {
+    const btn = $("#mv_ok"), label = btn.textContent, amt = all ? held : parseFloat($("#mv_a").value) || 0;
+    $("#mv_st").style.display = "none";
+    if (!(amt > 0)) return msgFail(L("Indique un montant.", "Enter an amount."), btn, label);
+    btn.disabled = true; btn.textContent = L("Envoi…", "Sending…");
+    const r = await msgPost("&k=fundask&a=" + amt + "&t=" + (all ? 1 : 0) + "&n=" + encodeURIComponent($("#mv_n").value.slice(0, 300)) + "&w=" + encodeURIComponent($("#mv_w").value.slice(0, 40)));
+    if (!r.ok) return msgFail(r.err, btn, label);
+    sheet(msgOkHtml(L("Demande envoyée", "Request sent"), L(`${Who} la verra bientôt.`, `${Who} will see it soon.`)) + `<div class="two"><button class="pp" data-a="close">${L("Fermer", "Close")}</button></div>`);
+  };
+}
+
 const STS_WHY = {
   dime: ["10 % de tes revenus du mois, jamais touch\xE9e", "10% of this month\u2019s income, never touched"],
   dettes: ["\xC9ch\xE9ances dues, ou ton allocation si elle est plus haute", "Due payments, or your allocation if higher"],
@@ -5331,7 +5327,7 @@ function stsSheet() {
     ${s.short ? `<div class="zwarn">${L(`Tes engagements d\xE9passent tes liquidit\xE9s de ${mdot(s.short)}.`, `Your commitments exceed your cash by ${mdot(s.short)}.`)}</div>` : ""}
     ${pend.length ? `<div class="sx"><span>${L("\xC0 confirmer", "To confirm")}</span><span>${pend.length}</span></div>${rcRows(pend)}` : ""}
     <div class="zrcp" style="margin-top:14px">
-      <div class="zrow"><div class="zl"><b>${L("Solde des comptes", "Account balances")}</b><small>${L("Comptes courants, hors \xE9pargne", "Current accounts, excluding savings")}</small></div><div class="zr"><b>${mdot(s.liquid)}</b></div></div>
+      <div class="zrow"><div class="zl"><b>${L("Solde des comptes", "Account balances")}</b><small>${L("Comptes courants, hors épargne" + (Engine.custodyHeld(S) > 0 ? " et argent confié (" + mdot(Engine.custodyHeld(S)) + ")" : ""), "Current accounts, excluding savings" + (Engine.custodyHeld(S) > 0 ? " and entrusted money (" + mdot(Engine.custodyHeld(S)) + ")" : ""))}</small></div><div class="zr"><b>${mdot(s.liquid)}</b></div></div>
       ${reserve || `<div class="zrow"><div class="zl"><small>${L("Aucun engagement connu pour l\u2019instant.", "No known commitment for now.")}</small></div></div>`}
       <div class="ztot"><span>${L("Disponible", "Available")}</span><span>${mdot(s.sts)}</span></div>
     </div>
@@ -5953,6 +5949,7 @@ function expForm(id, pre) {
   <div class="amtin"><input id="x_m" type="number" inputmode="decimal" placeholder="0" value="${EX.montant}"><em>${esc(S.set.devise)}</em></div>
   ${T === "DEP" ? `<div class="chips">${Object.entries(CATS).map(([k, v]) => `<button class="chip ${EX.categorie === k ? "on" : ""}" data-xc="${k}">${v[1]} ${v[0]}</button>`).join("")}</div>` : `<div class="hl" style="text-align:center">${T === "REV" ? "Source du revenu" : "Destination de l\u2019\xE9pargne"}</div><div class="chips">${srcList(T).map((s) => `<button class="chip ${EX.source === s ? "on" : ""}" data-xs="${esc(s)}">${esc(s)}</button>`).join("")}</div><div class="box"><div class="kv"><span>Autre</span><input id="x_s" placeholder="Saisir une nouvelle ${T === "REV" ? "source" : "destination"}"></div></div>`}
   ${S.acc.length ? `<div class="hl" style="text-align:center">Compte</div><div class="chips">${S.acc.map((a) => `<button class="chip ${EX.compte === a.id ? "on" : ""}" data-xa="${a.id}">${accIc(a)} ${esc(a.nom)}</button>`).join("")}</div>` : `<div class="cap2" style="text-align:center;margin-top:10px">Astuce : cr\xE9e un compte dans Budget pour suivre ton solde.</div>`}
+  ${T === "DEP" && !e && (S.cf || []).length ? `<div class="hl" style="text-align:center">${L("Payé avec", "Paid with")}</div><div class="chips"><button class="chip ${!EX.fund ? "on" : ""}" data-xf="">${L("Mon argent", "My money")}</button>${S.cf.map((f) => `<button class="chip ${EX.fund === f.id ? "on" : ""}" data-xf="${f.id}">${L("Argent de ", "Money of ")}${esc(f.nom)}</button>`).join("")}</div>` : ""}${e && String(e.id).startsWith("cu_") ? `<p class="zfoot" style="text-align:center">${L("Payé avec l’argent de ", "Paid with the money of ")}${esc((cfGet(String(e.id).split("_")[1]) || {}).nom || "")}</p>` : ""}
   <div class="box"><div class="kv"><span>Libell\xE9</span><input id="x_l" placeholder="Optionnel" value="${esc(EX.libelle)}"></div><div class="kv"><span>Date</span><input id="x_d" type="date" value="${EX.date}"></div>${S.exp.some((x) => x.id === EX.id) ? "" : `<div class="kv"><span>R\xE9p\xE9ter</span><select id="x_rep"><option value="">Jamais</option><option value="W" ${EX.rep === "W" ? "selected" : ""}>Chaque semaine</option><option value="M" ${EX.rep === "M" ? "selected" : ""}>Chaque mois</option></select></div>`}</div>
   <div class="hl" style="text-align:center">Moyen</div><div class="chips">${Object.keys(MOY).map((k) => `<button class="chip ${EX.moyen === k ? "on" : ""}" data-xm="${k}">${MOY[k]}</button>`).join("")}</div>
   <div class="box"><div class="kv"><span>Note</span><input id="x_n" placeholder="Optionnel" value="${esc(EX.note)}"></div></div>
@@ -5975,24 +5972,27 @@ function expForm(id, pre) {
         sync("saveSettings", { [k2]: S.set[k2] });
       }
     }
+    const fundId = T === "DEP" && !e ? EX.fund : "";
     const o = { ...EX, type: T, montant: v, date: d, source: T === "DEP" ? "" : src, libelle: $("#x_l").value.trim(), note: $("#x_n").value.trim(), creeLe: EX.creeLe || (/* @__PURE__ */ new Date()).toISOString().slice(0, 16).replace("T", " ") };
+    delete o.fund;
+    if (fundId) {
+      o.id = "cu_" + fundId + "_" + uid();
+      const ff = cfGet(fundId);
+      if (ff && v > Math.max(0, cfData(ff).held) && !confirm(L(`Cela dépasse l’argent gardé pour ${ff.nom} (${mdot(Math.max(0, cfData(ff).held))}). Continuer quand même ?`, `This exceeds the money held for ${ff.nom} (${mdot(Math.max(0, cfData(ff).held))}). Continue anyway?`))) return;
+    }
     if (!guardOp((D2) => {
       const q = D2.exp.findIndex((x) => x.id === o.id);
       q < 0 ? D2.exp.push(o) : D2.exp[q] = o;
     })) return;
     const k = S.exp.findIndex((x) => x.id === o.id);
-    const rep = $("#x_rep") ? $("#x_rep").value : "";
     k < 0 ? S.exp.push(o) : S.exp[k] = o;
     closeSheet();
     render();
     sync("saveExpense", o);
-    const after = () => {
-      delete o.rep;
-      if (rep && k < 0) createRecurring(o, rep);
-      if (o.type === "REV" && k < 0) setTimeout(() => zbbModal(o.id), 300);
-    };
-    if (o.type === "DEP" && k < 0 && acOf(o.compte) && acOf(o.compte).type === "CONF") askConfianceDest(o, after);
-    else after();
+    const rep = $("#x_rep") ? $("#x_rep").value : "";
+    delete o.rep;
+    if (rep && k < 0) createRecurring(o, rep);
+    if (o.type === "REV" && k < 0) setTimeout(() => zbbModal(o.id), 300);
   };
 }
 // === COURSES ===
@@ -6115,10 +6115,6 @@ function buy(id, paid) {
     S.exp.push(ex);
     i.expId = ex.id;
     sync("saveExpense", ex);
-    if (String(i.note || "").includes("confiance:owner") || (acOf(ex.compte) && acOf(ex.compte).type === "CONF" && String(i.note || "").includes("confiance:owner")))
-      onConfianceSpend(ex, true);
-    else if (acOf(ex.compte) && acOf(ex.compte).type === "CONF")
-      askConfianceDest(ex);
   } else i.expId = "";
   render();
   sync("saveShop", i);
@@ -6168,6 +6164,7 @@ function applyTheme() {
 // === RENDU ET ÉVÉNEMENTS ===
 
 function render() {
+  cfReconcile();
   cacheSave();
   if (S.sh && S.sh.length) shareSoon();
   applyTheme();
@@ -6176,7 +6173,6 @@ function render() {
   if (document.body) {
     document.body.classList.toggle("bh", gr);
     document.body.classList.toggle("hm", S.tab === "home");
-  if (S.tab === "home") resetIdle(); else clearTimeout(idleT);
   }
   if (document.documentElement) document.documentElement.classList.toggle("bh", gr);
   const T = { debts: "Dettes", exp: "Budget", shop: "Courses", set: "R\xE9glages" }[S.tab], hdr = `<div class="hbar"><button class="hbtn" data-a="${S.tab === "set" ? "gear" : "back"}" aria-label="Retour">${BACK}</button>${S.tab === "set" ? "<span></span>" : `<button class="hbtn" data-a="gear" aria-label="R\xE9glages">${SVG(IC.gear)}</button>`}</div><div class="ptr"><h1 class="ptt">${T}</h1>${S.tab === "exp" ? '<div class="ptrb"><button class="pill2" data-a="zbb">Plan ZBB</button><button class="pill2" data-a="accs">Comptes</button></div>' : ""}</div>`;
@@ -6366,7 +6362,7 @@ function del(kind, id) {
   });
 }
 document.addEventListener("click", (e) => {
-  const b = e.target.closest("[data-a],[data-p],[data-s],[data-av],[data-mv],[data-xc],[data-xm],[data-xt],[data-xs],[data-pr],[data-at],[data-ac],[data-xa],[data-pa]");
+  const b = e.target.closest("[data-a],[data-p],[data-s],[data-av],[data-mv],[data-xc],[data-xm],[data-xt],[data-xs],[data-pr],[data-at],[data-ac],[data-xa],[data-xf],[data-pa]");
   if (!b) return;
   const D = b.dataset, sib = () => [...b.parentNode.children].forEach((x) => x.classList.toggle("on", x === b));
   if (D.p) {
@@ -6410,12 +6406,15 @@ document.addEventListener("click", (e) => {
   if (D.at) {
     AC.type = D.at;
     sib();
-    const row = document.getElementById("a_contact_row");
-    if (row) row.style.display = AC.type === "CONF" ? "" : "none";
     return;
   }
   if (D.ac) {
     AC.couleur = D.ac;
+    sib();
+    return;
+  }
+  if (D.xf !== void 0) {
+    EX.fund = D.xf;
     sib();
     return;
   }
@@ -6496,7 +6495,8 @@ document.addEventListener("click", (e) => {
   } else if (a === "addExp") expForm();
   else if (a === "exp") {
     const e0 = S.exp.find((x) => x.id === id);
-    if (e0 && e0.type === "AJU") ajuSheet(id);
+    if (e0 && /^c[fb]_/.test(String(id))) cfSheet(String(id).split("_")[1]);
+    else if (e0 && e0.type === "AJU") ajuSheet(id);
     else if (String(id).indexOf(Engine.FEE_PREFIX) === 0) trForm(String(id).slice(Engine.FEE_PREFIX.length));
     else expForm(id);
   }
@@ -6567,6 +6567,7 @@ document.addEventListener("click", (e) => {
     S.sc = !S.sc;
     render();
   } else if (a === "hgo") {
+    if (D.t === "CONF") { cfListSheet(); return; }
     if (D.t === "debts") S.tab = "debts";
     else if (D.t === "SHOP") S.tab = "shop";
     else {
@@ -6592,10 +6593,7 @@ document.addEventListener("click", (e) => {
   else if (a === "ajuDel") ajuDel(id);
   else if (a === "integrity") integritySheet();
   else if (a === "zbbrev") zbbModal(id || null);
-  else if (a === "sts") { closeImmersive(); stsSheet(); }
-  else if (a === "imsum") immersiveSum(false);
-  else if (a === "imclose") closeImmersive();
-  else if (a === "dime") dimePaySheet();
+  else if (a === "sts") stsSheet();
   else if (a === "advgo") advGo(id);
   else if (a === "sumgo") { S.tab = id; render(); scrollTo(0, 0); }
   else if (a === "share") shareSheet(id);
@@ -6608,6 +6606,15 @@ document.addEventListener("click", (e) => {
   else if (a === "propno") { const m = S.ms.find((x) => x.id === id); if (m) { msgDone(m); render(); } }
   else if (a === "propok") { const m = S.ms.find((x) => x.id === id); if (m) shopAddFrom(m); }
   else if (a === "msglist") msgListSheet();
+  else if (a === "cflist") cfListSheet();
+  else if (a === "cfopen") cfSheet(id);
+  else if (a === "cfnew") cfForm();
+  else if (a === "cfedit") cfForm(id);
+  else if (a === "cfmove") { const [fid, k] = id.split(":"); cfMove(fid, k); }
+  else if (a === "cfmv") cfMvInfo(id);
+  else if (a === "cfmvdel") { const fid = String(id).split("_")[1]; if (confirm(L("Supprimer ce mouvement ?", "Delete this movement?"))) { del("exp", id); setTimeout(() => cfSheet(fid), 380); } }
+  else if (a === "cfdel") { if (confirm(L("Supprimer cette personne ?", "Delete this person?"))) { S.cf = (S.cf || []).filter((x) => x.id !== id); closeSheet(); render(); sync("setDeleted", "cf", id, true); setTimeout(cfListSheet, 380); } }
+  else if (a === "msgret") { const m = S.ms.find((x) => x.id === id), t = m && msgTarget(m); if (t && t.kind === "f") { const f = cfGet(t.id); msgDone(m); render(); cfMove(f.id, "ret", { amount: m.total ? Math.max(0, cfData(f).held) : m.montant, note: noLrm(m.note) }); } }
   else if (a === "msghist") msgListSheet(true);
   else if (a === "msgopen") msgDetail(id);
   else if (a === "msgview") { const m = S.ms.find((x) => x.id === id); if (m && msgTarget(m)) msgView(m); }
@@ -6735,6 +6742,7 @@ async function load() {
     S.to = S.to || [];
     S.sh = S.sh || [];
     S.ms = S.ms || [];
+    S.cf = S.cf || [];
     shareSoon();
     S.loaded = 1;
     render();
@@ -6811,29 +6819,6 @@ new MutationObserver((ms) => {
 setInterval(() => {
   if (S.tab === "home" && !document.hidden && !document.activeElement.matches("input") && !$("#sh.on")) cowSay(1);
 }, 8e3);
-
-["pointerdown","touchstart","keydown","scroll"].forEach((ev) => document.addEventListener(ev, () => { if (document.getElementById("imsum") && ev !== "scroll") return; resetIdle(); }, { passive: true }));
-/* Swipe depuis le bord gauche pour fermer une feuille (style iOS) */
-(function () {
-  let x0 = 0, y0 = 0, tracking = false;
-  document.addEventListener("touchstart", (e) => {
-    if (!e.touches[0] || e.touches[0].clientX > 28) { tracking = false; return; }
-    if (!$("#sh.on") && !document.getElementById("imsum")) { tracking = false; return; }
-    tracking = true; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
-  }, { passive: true });
-  document.addEventListener("touchend", (e) => {
-    if (!tracking) return;
-    tracking = false;
-    const t = e.changedTouches[0];
-    if (!t) return;
-    const dx = t.clientX - x0, dy = Math.abs(t.clientY - y0);
-    if (dx > 80 && dy < 60) {
-      if (document.getElementById("imsum")) closeImmersive();
-      else if ($("#sh.on")) closeSheet();
-    }
-  }, { passive: true });
-})();
-
 const SHP = (() => { try { const m = /^#p=([\w-]+)$/.exec(location.hash); return m ? b64d(m[1]) : null; } catch (e) { return null; } })();
 const SHL = /^#l=([\w-]+)\.([\w-]+)$/.exec(location.hash);
 SHP ? shareView(SHP) : SHL ? liveView(SHL[1], SHL[2]) : load();
