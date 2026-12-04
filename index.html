@@ -2538,6 +2538,10 @@ body.srting{overscroll-behavior:none;cursor:grabbing}
 .mc-m{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--mu);margin-top:5px}
 .mc-s{flex:none;font-size:11px;font-weight:600;padding:2px 9px;border-radius:99px;background:var(--soft);color:var(--ink)}
 .mc-s.n{background:var(--ink);color:var(--bg)}
+.mcw{display:flex;gap:8px;align-items:stretch;margin-bottom:10px}.mcw .mc{margin-bottom:0;flex:1;min-width:0}
+.mc-del{flex:none;width:44px;border-radius:14px;border:1px solid var(--ln);background:var(--hc);display:grid;place-items:center;color:var(--rd)}
+.mc-del svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.mg-del{font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--rd)}
 /* lot 9 : point du jour (carte dépliable + vue immersive) */
 .bi{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .daycard{margin-top:10px;background:var(--hc);border-radius:16px;overflow:hidden}
@@ -2584,6 +2588,10 @@ body.srting{overscroll-behavior:none;cursor:grabbing}
 /* lot 10 : argent confié */
 .cfg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 8px}
 .cfg .pb{padding:13px 8px;font-size:14px;font-weight:600}
+.cfg .cfg-w{grid-column:1/-1}
+.cfsr{display:flex;align-items:center;gap:12px;padding:9px 0}.cfsr + .cfsr{border-top:1px solid var(--ln)}
+.cfsr .grow small{display:block;color:var(--mu);font-size:13px}
+.cfsr .grow b{display:block;font-weight:600}.cfsr .cp{font-size:15px;font-weight:700;white-space:nowrap}
 </style>
 </head>
 <body><div id="app"></div><div id="fab"></div><div id="ov"></div><div id="sh"></div><div id="toast"></div>
@@ -3793,7 +3801,7 @@ function accueil() {
   <div class="hamt${+ha > 0 ? " on" : ""}"><input id="h_amt" type="number" inputmode="decimal" placeholder="0" value="${esc(ha)}" style="width:${Math.max(1.2, String(ha).length + 0.2)}ch;font-size:${hfs(String(ha).length)}px"><em>${esc(S.set.devise)}</em><button class="hplus" data-a="hadd" aria-label="Ajouter">+</button></div>
   ${pillsRow()}
   <div class="hcards">${card("Dettes", h.rD, "debts", "", h.nl ? `<i class="hbadge" aria-label="${h.nl} en retard">${h.nl}</i>` : "", "dt c-dt")}
-  ${card("D\xE9penses", h.spent, "DEP", "", "", "c-dep")}${card("Revenus", h.inc, "REV", "", "", "c-rev")}${card("\xC9pargne", h.sav, "EPA", "", "", "c-epa")}${card("Courses", h.shV, "SHOP", "", pendMsgs("s").length ? `<i class="hbadge" style="background:var(--c-shop)" aria-label="propositions">${pendMsgs("s").length}</i>` : "", "c-shop")}${(() => { const T = cfTotals(); return card(L("Confié", "Entrusted"), T.held + T.debt, "CONF", T.debt > 0 ? `<small class="zfoot" style="display:block;text-align:left;margin:2px 0 0">${L("dont", "incl.")} ${mdot(T.debt)} ${L("utilisés", "used")}</small>` : "", pendMsgs("f").length ? `<i class="hbadge" style="background:var(--c-shop)">${pendMsgs("f").length}</i>` : "", ""); })()}</div>
+  ${card("D\xE9penses", h.spent, "DEP", "", "", "c-dep")}${card("Revenus", h.inc, "REV", "", "", "c-rev")}${card("\xC9pargne", h.sav, "EPA", "", "", "c-epa")}${card("Courses", h.shV, "SHOP", "", newMsgs("s").length ? `<i class="hbadge" style="background:var(--c-shop)" aria-label="propositions">${newMsgs("s").length}</i>` : "", "c-shop")}${(() => { const T = cfTotals(); return card(L("Confié", "Entrusted"), T.held + T.debt, "CONF", T.debt > 0 ? `<small class="zfoot" style="display:block;text-align:left;margin:2px 0 0">${L("dont", "incl.")} ${mdot(T.debt)} ${L("utilisés", "used")}</small>` : "", newMsgs("f").length ? `<i class="hbadge" style="background:var(--c-shop)">${newMsgs("f").length}</i>` : "", ""); })()}</div>
   
   </div>`;
 }
@@ -4852,6 +4860,7 @@ const msgItem = (m) => { const r = msgRef(m); return r.startsWith("d:") ? itemOf
 const msgGoal = (m) => { const r = msgRef(m); return r.startsWith("g:") ? goalGet(r.slice(2)) : null; };
 const msgTarget = (m) => { const r0 = msgRef(m); if (r0.startsWith("f:")) { const f0 = cfGet(r0.slice(2)); return f0 ? { kind: "f", id: f0.id, nom: f0.nom } : null; } if (msgRef(m).startsWith("s:")) return { kind: "s", id: "all", nom: L("Courses", "Shopping") }; const i = msgItem(m); if (i) return { kind: "d", id: i.id, nom: i.nom }; const g = msgGoal(m); return g ? { kind: "g", id: g.id, nom: goalName(g) } : null; };
 const msgsForRef = (ref) => (S.ms || []).filter((m) => !m.traite && msgRef(m) === ref);
+const msgsNewForRef = (ref) => msgsForRef(ref).filter((m) => !m.lu);
 const msgsFor = (itemId) => msgsForRef("d:" + itemId);
 
 function msgHead(m, t) {
@@ -4871,7 +4880,7 @@ function msgLine(m, t) {
   return n ? [`${h[0]} · « ${n} »`, `${h[1]} · “${n}”`] : h;
 }
 function firstMsg() {
-  const m = (S.ms || []).filter((x) => !x.traite).find((x) => msgTarget(x));
+  const m = (S.ms || []).filter((x) => !x.traite && !x.lu).find((x) => msgTarget(x));
   if (!m) return null;
   const t = msgTarget(m);
   return { id: t.id, kind: t.kind, mid: m.id, nom: noLrm(m.nom) || t.nom, ref: t.nom, line: msgLine(m, t) };
@@ -4882,12 +4891,27 @@ function msgCard(m) {
     ${note ? `<p class="zfoot" style="text-align:left;margin:6px 0 0">« ${esc(note)} »</p>` : ""}
     <div class="two" style="margin-top:10px"><button class="pb" data-a="msgread" data-id="${m.id}">${L("Ignorer", "Dismiss")}</button><button class="pp" data-a="msgdo" data-id="${m.id}">${m.kind === "reopen" ? L("Repartager", "Share again") : m.kind === "claim" ? L("Régler", "Pay") : L("Enregistrer", "Record")}</button></div></div>`;
 }
-/* Un message consulté ou traité n'est plus gardé : retiré de l'app et marqué supprimé dans le Sheet (purgé à la prochaine synchro) */
+/* Un message TRAITÉ (valider, régler, ignorer…) est retiré tout de suite : de l'app, et marqué supprimé dans le Sheet (purgé à la synchro suivante).
+   Un message simplement CONSULTÉ reste dans « Déjà consultés » jusqu'à ce que tu le supprimes toi-même (msgDel / msgDelSeen). */
 const MS_GONE = new Set();
 function msgDrop(m) { MS_GONE.add(m.id); S.ms = (S.ms || []).filter((x) => x.id !== m.id); sync("setDeleted", "ms", m.id, true); }
-function purgeSeen() { const g = (S.ms || []).filter((m) => (m.lu || m.traite) && m.id !== S.msOpen); g.forEach(msgDrop); return g.length > 0; }
-function leaveMsg() { if (!S.msOpen) return; S.msOpen = null; if (purgeSeen()) render(); }
+function purgeSeen() { const g = (S.ms || []).filter((m) => m.traite); g.forEach(msgDrop); return g.length > 0; }
+function leaveMsg() { S.msOpen = null; }
 function msgDone(m) { m.traite = true; msgDrop(m); }
+const msgSeenList = () => (S.ms || []).filter((m) => m.lu && !m.traite && msgTarget(m));
+function msgDel(id) {
+  const m = (S.ms || []).find((x) => x.id === id);
+  if (!m) return msgListSheet();
+  msgDrop(m); render(); msgListSheet();
+  toast(L("Message supprimé", "Message deleted"));
+}
+function msgDelSeen() {
+  const g = msgSeenList();
+  if (!g.length) return msgListSheet();
+  if (!confirm(L(`Supprimer ${g.length > 1 ? "les " + g.length + " messages déjà consultés" : "le message déjà consulté"} ? Cette action est définitive.`, `Delete ${g.length > 1 ? "the " + g.length + " messages already seen" : "the message already seen"}? This cannot be undone.`))) return;
+  g.forEach(msgDrop); render(); msgListSheet();
+  toast(L(`${g.length} message${g.length > 1 ? "s" : ""} supprimé${g.length > 1 ? "s" : ""}`, `${g.length} message${g.length > 1 ? "s" : ""} deleted`));
+}
 
 /* côté destinataire : envoi + retour toujours visible dans la page ou la feuille */
 async function msgPost(extra) {
@@ -4993,8 +5017,9 @@ async function pollMsgs() {
 /* ===================================================================
    MESSAGES : liste, détail, repères dans les catégories (dettes, objectifs, courses)
    =================================================================== */
-const msgBadge = (ref) => { const n = msgsForRef(ref).length; return n ? `<i class="mbd">${n > 1 ? n + " " + L("messages", "messages") : L("Message", "Message")}</i>` : ""; };
+const msgBadge = (ref) => { const n = msgsNewForRef(ref).length; return n ? `<i class="mbd">${n > 1 ? n + " " + L("messages", "messages") : L("Message", "Message")}</i>` : ""; };
 const pendMsgs = (kind) => (S.ms || []).filter((m) => !m.traite && msgTarget(m) && (!kind || msgTarget(m).kind === kind));
+const newMsgs = (kind) => pendMsgs(kind).filter((m) => !m.lu);
 const msgWhen = (m) => (String(m.creeLe || "").slice(0, 10) ? fdate(String(m.creeLe).slice(0, 10)) : "");
 
 function msgRow(m) {
@@ -5018,14 +5043,18 @@ const MSG_ICO = {
 };
 function msgCardRow(m, isNew) {
   const t = msgTarget(m), note = noLrm(m.note), chip = isNew ? `<span class="mc-s n">${L("Nouveau", "New")}</span>` : `<span class="mc-s">${m.traite ? L("Traité", "Handled") : L("À traiter", "To handle")}</span>`;
+  const card = msgCardBtn(m, t, note, chip, isNew);
+  return isNew ? card : `<div class="mcw">${card}<button class="mc-del" data-a="msgdel" data-id="${m.id}" aria-label="${L("Supprimer ce message", "Delete this message")}" title="${L("Supprimer", "Delete")}"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg></button></div>`;
+}
+function msgCardBtn(m, t, note, chip, isNew) {
   return `<button class="mc ${isNew ? "new" : "old"}" data-a="msgopen" data-id="${m.id}"><span class="mc-i"><svg viewBox="0 0 24 24">${MSG_ICO[m.kind] || MSG_ICO.pay}</svg></span>
     <span class="mc-b"><span class="mc-t">${esc(LA(msgHead(m, t)))}</span>${note && m.kind !== "shop" ? `<span class="mc-p">« ${esc(note)} »</span>` : ""}
     <span class="mc-m"><span>${esc(t.nom || "")}${msgWhen(m) ? " · " + msgWhen(m) : ""}</span>${chip}</span></span></button>`;
 }
 function msgListSheet() {
   const all = (S.ms || []).filter((m) => msgTarget(m)).slice().sort((a, b) => String(b.creeLe).localeCompare(String(a.creeLe)));
-  const fresh = all.filter((m) => !m.lu && !m.traite), seen = [];
-  const grp = (title, list, isNew) => list.length ? `<div class="mg-h"><span>${title}</span><b>${list.length}</b></div>${list.map((m) => msgCardRow(m, isNew)).join("")}` : "";
+  const fresh = all.filter((m) => !m.lu && !m.traite), seen = all.filter((m) => m.lu && !m.traite);
+  const grp = (title, list, isNew) => list.length ? `<div class="mg-h"><span>${title} · ${list.length}</span>${isNew ? "" : `<button class="mg-del" data-a="msgdelall">${L("Tout supprimer", "Delete all")}</button>`}</div>${list.map((m) => msgCardRow(m, isNew)).join("")}` : "";
   sheet(`<h3 class="st">${L("Messages", "Messages")}</h3><p class="ss">${L("Ce que tes destinataires t’ont écrit depuis leurs liens. Tu décides de la suite.", "What your recipients wrote from their links. You decide what happens next.")}</p>
     ${all.length ? grp(L("Nouveaux", "New"), fresh, true) + grp(L("Déjà consultés", "Already seen"), seen, false) : `<p class="zfoot" style="text-align:center;padding:22px 0">${L("Aucun message pour l’instant. Quand quelqu’un t’écrit depuis un lien partagé, il apparaît ici.", "No message yet. When someone writes from a shared link, it shows up here.")}</p>`}
     <div class="two"><button class="pp" data-a="close">${L("Fermer", "Close")}</button></div>`);
@@ -5042,15 +5071,47 @@ function msgDetail(id) {
     ${m.kind === "fundshop" ? `<div class="box">${fshopItems(m).map((x) => `<div class="kv"><span>${esc(x)}</span></div>`).join("")}</div><p class="zfoot" style="text-align:left">${L("Validées, ces courses vont dans ta liste. Quand tu les coches, le prix est dépensé sur son argent : ce n’est pas ta dépense et ça ne devient pas une dette.", "Once approved, these go into your list. When you tick them, the price is spent from their money: not your expense and not a debt.")}</p>` : ""}
     ${m.kind === "fundask" && !m.traite ? `<button class="inl" data-a="msgret" data-id="${m.id}">${L("Lui remettre de l’argent", "Give them money")} →</button>` : ""}
     <button class="inl" data-a="msgview" data-id="${m.id}">${go} →</button>
-    <div class="two">${m.traite ? `<button class="pb" data-a="msglist">${L("Retour", "Back")}</button>` : `<button class="pb" data-a="msgskip2" data-id="${m.id}">${L("Ignorer", "Dismiss")}</button><button class="pp" data-a="msgact" data-id="${m.id}">${act}</button>`}</div>`);
+    <div class="two">${m.traite ? `<button class="pb" data-a="msglist">${L("Retour", "Back")}</button>` : `<button class="pb" data-a="msgskip2" data-id="${m.id}">${L("Ignorer", "Dismiss")}</button><button class="pp" data-a="msgact" data-id="${m.id}">${act}</button>`}</div>
+    ${m.traite ? "" : `<button class="lk" data-a="msglist" style="color:var(--mu)">${L("Retour aux messages", "Back to messages")}</button><button class="lk" data-a="msgdel" data-id="${m.id}">${L("Supprimer ce message", "Delete this message")}</button>`}`);
 }
 /* Courses demandées par le propriétaire de l'argent : elles rejoignent ta liste, marquées « Argent de … » */
 function fshopApprove(m, fid) {
   const f = cfGet(fid), items = fshopItems(m);
   if (!f || !items.length) return msgDone(m);
-  items.forEach((x) => { const o = { id: uid(), nom: x, qte: "", prix: 0, freq: 0, lastBought: "", priorite: "NORMALE", date: today(), creeLe: rcNow(), fund: fid }; S.shop.push(o); sync("saveShop", o); });
-  msgDone(m); render();
+  msgDone(m);
+  cfShopAdd(fid, items);
+}
+/* Ajoute des courses à ma liste, payées avec l'argent de cette personne (fund) : cochées, elles deviennent « sa dépense » (cb_) */
+function cfShopAdd(fid, items) {
+  const f = cfGet(fid);
+  if (!f || !items.length) return 0;
+  items.forEach((x) => { const o = { id: uid(), nom: x, qte: "", prix: 0, freq: 0, lastBought: "", prevBought: "", expId: "", priorite: "NORMALE", date: today(), creeLe: rcNow(), fund: fid }; S.shop.push(o); sync("saveShop", o); });
+  render();
   toast(L(`${items.length} course${items.length > 1 ? "s" : ""} ajoutée${items.length > 1 ? "s" : ""} · argent de ${f.nom}`, `${items.length} item${items.length > 1 ? "s" : ""} added · ${f.nom}’s money`));
+  return items.length;
+}
+/* Une course par ligne (ou séparées par « ; ») : nettoyées comme les listes reçues par lien (pas de formule dans le Sheet) */
+const cfShopLines = (t) => String(t || "").split(/[;\n]/).map((x) => x.trim().replace(/^[=+\-@\s]+/, "").slice(0, 80)).filter(Boolean).slice(0, 30);
+/* Courses en attente payées avec son argent (pas encore achetées) */
+const cfShopPending = (fid) => { const T = today(); return S.shop.filter((i) => { const n = i.fund === fid && sNext(i); return n && n <= T && i.lastBought !== T; }); };
+function cfShopSheet(fid) {
+  const f = cfGet(fid);
+  if (!f) return cfListSheet();
+  const who = esc(f.nom);
+  sheet(`<h3 class="st">${L("Courses pour ", "Shopping for ") + who}</h3><p class="ss">${L(`Une course par ligne. Elles vont directement dans ta liste de courses, marquées « Argent de ${who} ». Quand tu les coches, le prix est dépensé sur son argent : ce n’est pas ta dépense et ça ne devient pas une dette.`, `One item per line. They go straight into your shopping list, marked “${who}’s money”. When you tick them, the price is spent from their money: not your expense and not a debt.`)}</p>
+    <div class="box"><textarea id="cfs_l" rows="7" maxlength="2000" placeholder="${L("Riz 5 kg\nHuile\nSavon", "Rice 5 kg\nOil\nSoap")}" style="width:100%;background:transparent;border:0;color:inherit;font:inherit;font-size:16px;padding:12px 14px;resize:none;box-sizing:border-box"></textarea></div>
+    <p class="zfoot" id="cfs_n" style="text-align:left">${L("30 courses au maximum à la fois. Tu pourras indiquer le prix au moment de l’achat.", "Up to 30 items at a time. You can enter the price when you buy.")}</p>
+    <div class="two"><button class="pb" data-a="cfopen" data-id="${fid}">${L("Annuler", "Cancel")}</button><button class="pp" id="cfs_ok">${L("Ajouter", "Add")}</button></div>`);
+  const ta = $("#cfs_l"), btn = $("#cfs_ok");
+  const upd = () => { const n = cfShopLines(ta.value).length; btn.textContent = n ? L(`Ajouter ${n} course${n > 1 ? "s" : ""}`, `Add ${n} item${n > 1 ? "s" : ""}`) : L("Ajouter", "Add"); };
+  ta.oninput = upd;
+  btn.onclick = () => {
+    const items = cfShopLines(ta.value);
+    if (!items.length) return toast(L("Écris au moins une course", "Write at least one item"));
+    cfShopAdd(fid, items);
+    cfSheet(fid);
+  };
+  setTimeout(() => { try { ta.focus(); } catch (e) {} }, 320);
 }
 function shopAddFrom(m) {
   const o = { id: uid(), nom: noLrm(m.note), qte: m.montant > 1 ? String(m.montant) : "", prix: 0, freq: 0, lastBought: "", priorite: "NORMALE", date: today(), creeLe: rcNow() };
@@ -5236,14 +5297,15 @@ function cfSheet(fid) {
   if (!f) return cfListSheet();
   const c = cfData(f), K = CFK(), who = esc(f.nom);
   const mv = c.moves.slice(0, 15).map((m) => `<button class="mr" data-a="cfmv" data-id="${m.id}"><span>${K[m.k]} · ${fdate(m.d)}${m.t && (m.k === "beh" || m.k === "use") ? " · " + esc(m.t.length > 22 ? m.t.slice(0, 21) + "…" : m.t) : ""}</span><b class="${m.v < 0 ? "" : "gr"}">${m.v < 0 ? "−" : "+"}${mdot(Math.abs(m.v))}</b></button>`).join("");
-  const pend = msgsForRef("f:" + fid);
+  const pend = msgsForRef("f:" + fid), shopPend = cfShopPending(fid), shopEst = sum(shopPend, (i) => +i.prix || 0);
   sheet(`<h3 class="st" style="padding:0 84px">${who}</h3><p class="ss">${L("Ce qui lui revient", "What is owed to them")}</p>
     <div class="mid"><div style="font-size:24px;font-weight:700">${mdot(c.owed)}</div><div class="cap2">${L("gardé + utilisé à rendre", "held + used to give back")}</div></div>
     <div class="box">${cfKv(c.held < 0 ? L("Avancé pour lui/elle", "Advanced for them") : L("Gardé en sûreté", "Held safely"), mdot(c.held))}${cfKv(L("Utilisé par moi (à rendre)", "Used by me (to give back)"), mdot(c.debt))}${cfKv(L("Dépensé à sa demande", "Spent at their request"), mdot(c.beh))}${cfKv(L("Déjà confié", "Entrusted so far"), mdot(c.dep))}</div>
     ${c.item ? `<button class="inl" data-a="debt" data-id="${c.item.id}">${L("Voir la dette correspondante", "View the matching debt")} →</button>` : ""}
     ${pend.length ? `<div class="box" style="padding:4px 0;margin:10px 0">${pend.map(msgRow).join("")}</div>` : ""}
-    <div class="cfg"><button class="pb" data-a="cfmove" data-id="${fid}:dep">+ ${L("Dépôt reçu", "Deposit")}</button><button class="pb" data-a="cfmove" data-id="${fid}:ret">${L("Remise", "Give back")}</button><button class="pb" data-a="cfmove" data-id="${fid}:beh">${L("Sa dépense", "Their spend")}</button><button class="pb" data-a="cfmove" data-id="${fid}:use">${L("J’ai utilisé", "I used it")}</button></div>
+    <div class="cfg"><button class="pb" data-a="cfmove" data-id="${fid}:dep">+ ${L("Dépôt reçu", "Deposit")}</button><button class="pb" data-a="cfmove" data-id="${fid}:ret">${L("Remise", "Give back")}</button><button class="pb" data-a="cfmove" data-id="${fid}:beh">${L("Sa dépense", "Their spend")}</button><button class="pb" data-a="cfmove" data-id="${fid}:use">${L("J’ai utilisé", "I used it")}</button><button class="pb cfg-w" data-a="cfshop" data-id="${fid}">+ ${L("Courses pour ", "Shopping for ") + who}</button></div>
     <p class="zfoot" style="text-align:left">${L("Sa dépense : faite à sa demande, sur son argent (ce n’est pas ta dépense). J’ai utilisé : pour toi, avec son argent, elle s’ajoute à tes dettes.", "Their spend: done at their request with their money (not your expense). I used it: for you, with their money; it is added to what you owe.")}</p>
+    ${shopPend.length ? `<div class="hl">${L("Courses en attente", "Pending shopping")} · ${shopPend.length}${shopEst > 0 ? " · " + L("env. ", "approx. ") + mdot(shopEst) : ""}</div><div class="box" style="padding:2px 12px">${shopPend.map((i) => `<div class="cfsr"><button class="rk" data-a="cfbuy" data-id="${i.id}" aria-label="${L("Cocher", "Tick")}"></button><button class="grow" data-a="shop" data-id="${i.id}" style="text-align:left"><b>${esc(i.nom)}</b>${i.qte ? `<small>${esc(i.qte)}</small>` : ""}</button>${+i.prix > 0 ? `<b class="cp">${dot(i.prix)}</b>` : ""}</div>`).join("")}</div><button class="inl" data-a="cfshopgo">${L("Voir dans mes courses", "See in my shopping")} →</button>` : ""}
     <div class="hl">${L("Mouvements", "Movements")}</div>${mv || `<p class="zfoot" style="text-align:left">${L("Aucun mouvement pour l’instant.", "No movement yet.")}</p>`}
     <div class="two"><button class="pb" data-a="cflist">${L("Retour", "Back")}</button></div>`);
   $("#sh").insertAdjacentHTML("afterbegin", `<div class="gtools">${SHBTN("f:" + fid)}<button class="gtool" data-a="cfedit" data-id="${fid}" aria-label="${L("Modifier", "Edit")}" title="${L("Modifier", "Edit")}"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div>`);
@@ -5253,7 +5315,7 @@ function cfForm(id) {
   sheet(`<h3 class="st">${e ? L("Modifier", "Edit") : L("Nouvelle personne", "New person")}</h3><p class="ss">${L("Quelqu’un qui te confie de l’argent à garder.", "Someone who leaves money with you to keep.")}</p>
     <div class="box"><div class="kv"><span>${L("Prénom ou nom", "Name")}</span><input id="cf_nm" maxlength="40" value="${e ? esc(e.nom) : ""}"></div><div class="kv"><span>${L("Note", "Note")}</span><input id="cf_nt" maxlength="120" placeholder="${L("Facultatif", "Optional")}" value="${e ? esc(e.notes || "") : ""}"></div></div>
     <div class="two"><button class="pb" data-a="${e ? "cfopen" : "cflist"}" data-id="${e ? e.id : ""}">${L("Annuler", "Cancel")}</button><button class="pp" id="cf_ok">${L("Enregistrer", "Save")}</button></div>
-    ${e && !cfData(e).moves.length ? `<button class="lk" data-a="cfdel" data-id="${e.id}" style="color:var(--rd)">${L("Supprimer cette personne", "Delete this person")}</button>` : ""}`);
+    ${e && !cfData(e).moves.length && !cfShopPending(e.id).length ? `<button class="lk" data-a="cfdel" data-id="${e.id}" style="color:var(--rd)">${L("Supprimer cette personne", "Delete this person")}</button>` : ""}`);
   $("#cf_ok").onclick = () => {
     const nom = $("#cf_nm").value.trim();
     if (!nom) return toast(L("Indique un nom", "Enter a name"));
@@ -6160,7 +6222,7 @@ function shopForm(id) {
   const e = id ? S.shop.find((x) => x.id === id) : null, i = e || { nom: "", qte: "", prix: "", freq: 7, date: "", priorite: "NORMALE" };
   const PRI = tk(i);
   sheet(`<h3 class="st">${e ? "Modifier l\u2019article" : "Nouvel article"}</h3><p class="ss">Il revient automatiquement dans ta liste selon la fr\xE9quence choisie. Date et priorit\xE9 pour les urgences.</p>
-  <div class="box"><div class="kv"><span>Article</span><input id="h_n" placeholder="Ex. Riz" value="${esc(i.nom)}"></div><div class="kv"><span>Quantit\xE9</span><input id="h_q" placeholder="Ex. 5 kg" value="${esc(i.qte)}"></div><div class="kv"><span>Prix estim\xE9</span><input id="h_p" type="number" inputmode="decimal" placeholder="0" value="${i.prix || ""}"></div>${S.acc.length ? `<div class="kv"><span>Compte</span><select id="h_c">${S.acc.map((a) => `<option value="${a.id}" ${a.id === (acOf(i.compte) ? i.compte : defAcc()) ? "selected" : ""}>${esc(a.nom)}</option>`).join("")}</select></div>` : ""}<div class="kv"><span>Fr\xE9quence</span><select id="h_f">${Object.entries(FREQ).map(([k, v]) => `<option value="${k}" ${+k === +i.freq ? "selected" : ""}>${v}</option>`).join("")}</select></div><div class="kv"><span>Date</span><input id="h_d" type="date" value="${i.date || ""}"></div><div class="kv"><span>Priorit\xE9</span><select id="h_pr"><option value="HAUTE" ${PRI === "HAUTE" ? "selected" : ""}>Haute</option><option value="NORMALE" ${PRI === "NORMALE" ? "selected" : ""}>Normale</option><option value="BASSE" ${PRI === "BASSE" ? "selected" : ""}>Basse</option></select></div></div>
+  <div class="box"><div class="kv"><span>Article</span><input id="h_n" placeholder="Ex. Riz" value="${esc(i.nom)}"></div><div class="kv"><span>Quantit\xE9</span><input id="h_q" placeholder="Ex. 5 kg" value="${esc(i.qte)}"></div><div class="kv"><span>Prix estim\xE9</span><input id="h_p" type="number" inputmode="decimal" placeholder="0" value="${i.prix || ""}"></div>${S.acc.length ? `<div class="kv"><span>Compte</span><select id="h_c">${S.acc.map((a) => `<option value="${a.id}" ${a.id === (acOf(i.compte) ? i.compte : defAcc()) ? "selected" : ""}>${esc(a.nom)}</option>`).join("")}</select></div>` : ""}<div class="kv"><span>Fr\xE9quence</span><select id="h_f">${Object.entries(FREQ).map(([k, v]) => `<option value="${k}" ${+k === +i.freq ? "selected" : ""}>${v}</option>`).join("")}</select></div><div class="kv"><span>Date</span><input id="h_d" type="date" value="${i.date || ""}"></div>${e && e.fund && cfGet(e.fund) ? `<div class="kv"><span>${L("Payé avec", "Paid with")}</span><b class="fdt">${L("Argent de ", "Money of ") + esc(cfGet(e.fund).nom)}</b></div>` : ""}<div class="kv"><span>Priorit\xE9</span><select id="h_pr"><option value="HAUTE" ${PRI === "HAUTE" ? "selected" : ""}>Haute</option><option value="NORMALE" ${PRI === "NORMALE" ? "selected" : ""}>Normale</option><option value="BASSE" ${PRI === "BASSE" ? "selected" : ""}>Basse</option></select></div></div>
   <div class="two"><button class="pb" data-a="close">Annuler</button><button class="pp" id="ok">Enregistrer</button></div>${e ? `<button class="lk" data-a="delShop" data-id="${id}">Supprimer</button>` : ""}`);
   $("#ok").onclick = () => {
     const n = $("#h_n").value.trim();
@@ -6174,7 +6236,7 @@ function shopForm(id) {
   };
 }
 
-function priceSheet(id) {
+function priceSheet(id, back) {
   const i = S.shop.find((x) => x.id === id);
   sheet(`<h3 class="st">Prix pay\xE9</h3><p class="ss">${esc(i.nom)} \xB7 ${i.fund && cfGet(i.fund) ? L("sera dépensé sur l’argent de ", "will be spent from the money of ") + esc(cfGet(i.fund).nom) : "sera ajout\xE9 \xE0 tes d\xE9penses"}</p><div class="amtin"><input id="p_m" type="number" inputmode="decimal" placeholder="0"><em>${esc(S.set.devise)}</em></div><div class="two"><button class="pb" data-a="close">Annuler</button><button class="pp" id="ok">Valider</button></div><button class="lk" id="skip" style="color:var(--mu)">Cocher sans enregistrer de d\xE9pense</button>`);
   $("#ok").onclick = () => {
@@ -6182,10 +6244,12 @@ function priceSheet(id) {
     if (!(v > 0)) return toast("Indique le montant");
     closeSheet();
     buy(id, v);
+    if (back) cfSheet(back);
   };
   $("#skip").onclick = () => {
     closeSheet();
     buy(id, 0);
+    if (back) cfSheet(back);
   };
 }
 
@@ -6235,7 +6299,7 @@ function setTab() {
   const th = S.set.theme || "auto", opt = (a, v) => a.map((x) => `<option value="${x[0]}" ${String(x[0]) === String(v) ? "selected" : ""}>${x[1]}</option>`).join("");
   return `<div class="hl" style="margin-top:0">Profil</div><div class="box"><div class="kv"><span>Pr\xE9nom</span><input id="s_nom" placeholder="Optionnel" value="${esc(S.set.nom)}"></div><div class="kv"><span>Devise</span><select id="f_dev">${opt(["FCFA", "\u20AC", "$", "\xA3"].map((d) => [d, d]), S.set.devise)}</select></div><div class="kv"><span>Langue</span><select id="s_lang">${opt([["fr", "Fran\xE7ais"], ["en", "English"]], S.set.lang || "fr")}</select></div></div>
   <div class="hl">Apparence</div><div class="seg">${[["auto", "Auto"], ["light", "Clair"], ["dark", "Sombre"]].map(([k, l]) => `<button class="${th === k ? "on" : ""}" data-a="theme" data-t="${k}">${l}</button>`).join("")}</div>
-  <div class="hl">Habitudes</div><div class="box"><div class="kv"><span>${L("Point du jour au lancement", "Daily brief at launch")}</span><select id="s_brief">${opt([["launch", L("À chaque lancement", "Every launch")], ["daily", L("Une fois par jour", "Once a day")], ["off", L("Jamais", "Never")]], S.set.brief || "launch")}</select></div><div class="kv"><span>${L("Écran de veille (accueil)", "Screensaver (home)")}</span><select id="s_idle">${opt([["8", "8 s"], ["15", "15 s"], ["30", "30 s"], ["60", "1 min"], ["off", L("Jamais", "Never")]], S.set.idle || "15")}</select></div><div class="kv"><span>Moyen de paiement par d\xE9faut</span><select id="s_moy">${opt(Object.entries(MOY), S.set.moyen || "ESPECES")}</select></div><div class="kv"><span>Compte par d\xE9faut</span><select id="s_cpt">${opt([["", "Aucun"], ...S.acc.map((a) => [a.id, a.nom])], S.set.compteDef || "")}</select></div><div class="kv"><span>Signaler une \xE9ch\xE9ance</span><select id="s_soon">${opt([3, 5, 7, 10, 15].map((n) => [n, n + " j avant"]), S.set.soonDays || 7)}</select></div></div>
+  <div class="hl">Habitudes</div><div class="box"><div class="kv"><span>${L("Point du jour au lancement", "Daily brief at launch")}</span><select id="s_brief">${opt([["launch", L("À chaque lancement", "Every launch")], ["daily", L("Une fois par jour", "Once a day")], ["off", L("Jamais", "Never")]], S.set.brief || "launch")}</select></div><div class="kv"><span>${L("Écran de veille (accueil)", "Screensaver (home)")}</span><select id="s_idle">${opt([["8", "8 s"], ["10", "10 s"], ["15", "15 s"], ["30", "30 s"], ["60", "1 min"], ["off", L("Jamais", "Never")]], S.set.idle || "10")}</select></div><div class="kv"><span>Moyen de paiement par d\xE9faut</span><select id="s_moy">${opt(Object.entries(MOY), S.set.moyen || "ESPECES")}</select></div><div class="kv"><span>Compte par d\xE9faut</span><select id="s_cpt">${opt([["", "Aucun"], ...S.acc.map((a) => [a.id, a.nom])], S.set.compteDef || "")}</select></div><div class="kv"><span>Signaler une \xE9ch\xE9ance</span><select id="s_soon">${opt([3, 5, 7, 10, 15].map((n) => [n, n + " j avant"]), S.set.soonDays || 7)}</select></div></div>
   <div class="hl">D\xE9penses</div><div class="box"><div class="kv"><span>Budget mensuel</span><input id="s_bud" type="number" inputmode="decimal" placeholder="0" value="${S.set.budget || ""}"></div></div><div class="hl">R\xE8gles financi\xE8res</div><div class="box">${(() => { const R = Engine.rules(S); return `<div class="kv"><span>D\xEEme (%)</span><input id="s_rdime" type="number" inputmode="decimal" value="${Math.round(R.dime * 100)}"></div><div class="kv"><span>\xC9pargne obligatoire (%)</span><input id="s_repa" type="number" inputmode="decimal" value="${Math.round(R.epargne * 100)}"></div><div class="kv"><span>Loisirs et impr\xE9vus (%)</span><input id="s_rlois" type="number" inputmode="decimal" value="${Math.round(R.loisirs * 100)}"></div><div class="kv"><span>Fonds d\u2019urgence (cible)</span><input id="s_rfond" type="number" inputmode="decimal" value="${R.fonds}"></div>`; })()}</div><div class="hl">Op\xE9rations r\xE9currentes</div><div class="box"><div class="kv"><span>${S.rc.filter((r) => r.actif).length} active(s)</span><button data-a="rcmanage" style="font-weight:600">G\xE9rer</button></div></div><div class="hl">Donn\xE9es</div><div class="box"><div class="kv"><span>V\xE9rifier la coh\xE9rence</span><button data-a="integrity" style="font-weight:600">Lancer</button></div></div><div class="hl">Connexion</div><div class="box"><div class="kv"><span>Google Sheet</span><button data-a="reset" style="font-weight:600;color:var(--rd)">Modifier</button></div></div><div class="hl">\xC0 propos</div><div class="box"><div class="kv"><span>Dettes \xB7 Cr\xE9ances</span><b>${bySens("DETTE").length} \xB7 ${bySens("CREANCE").length}</b></div><div class="kv"><span>Op\xE9rations enregistr\xE9es</span><b>${S.tx.length}</b></div></div>`;
 }
 const IC = { home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>', debts: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>', exp: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10.5h18M7 15h3"/>', shop: '<path d="M3 4h2.5l2 11h10l2-8H7"/><circle cx="9.5" cy="19" r="1.2"/><circle cx="16.5" cy="19" r="1.2"/>', gear: '<path d="M19.05 10.11L21.48 10.50L21.48 13.50L19.05 13.89A7.3 7.3 0 0 1 18.32 15.65L19.77 17.64L17.64 19.77L15.65 18.32A7.3 7.3 0 0 1 13.89 19.05L13.50 21.48L10.50 21.48L10.11 19.05A7.3 7.3 0 0 1 8.35 18.32L6.36 19.77L4.23 17.64L5.68 15.65A7.3 7.3 0 0 1 4.95 13.89L2.52 13.50L2.52 10.50L4.95 10.11A7.3 7.3 0 0 1 5.68 8.35L4.23 6.36L6.36 4.23L8.35 5.68A7.3 7.3 0 0 1 10.11 4.95L10.50 2.52L13.50 2.52L13.89 4.95A7.3 7.3 0 0 1 15.65 5.68L17.64 4.23L19.77 6.36L18.32 8.35A7.3 7.3 0 0 1 19.05 10.11Z"/><circle cx="12" cy="12" r="3.1"/>' };
@@ -6701,10 +6765,15 @@ document.addEventListener("click", (e) => {
   else if (a === "cfedit") cfForm(id);
   else if (a === "cfmove") { const [fid, k] = id.split(":"); cfMove(fid, k); }
   else if (a === "cfmv") cfMvInfo(id);
+  else if (a === "cfshop") cfShopSheet(id);
+  else if (a === "cfshopgo") { S.tab = "shop"; closeSheet(); render(); scrollTo(0, 0); }
+  else if (a === "cfbuy") { const i = S.shop.find((x) => x.id === id); if (i) { const fid = i.fund; if (+i.prix > 0) { buy(id); if (cfGet(fid)) cfSheet(fid); } else priceSheet(id, cfGet(fid) ? fid : ""); } }
   else if (a === "cfmvdel") { const fid = String(id).split("_")[1]; if (confirm(L("Supprimer ce mouvement ?", "Delete this movement?"))) { del("exp", id); setTimeout(() => cfSheet(fid), 380); } }
   else if (a === "cfdel") { if (confirm(L("Supprimer cette personne ?", "Delete this person?"))) { S.cf = (S.cf || []).filter((x) => x.id !== id); closeSheet(); render(); sync("setDeleted", "cf", id, true); setTimeout(cfListSheet, 380); } }
   else if (a === "msgret") { const m = S.ms.find((x) => x.id === id), t = m && msgTarget(m); if (t && t.kind === "f") { const f = cfGet(t.id); msgDone(m); render(); cfMove(f.id, "ret", { amount: m.total ? Math.max(0, cfData(f).held) : m.montant, note: noLrm(m.note) }); } }
   else if (a === "msghist") msgListSheet(true);
+  else if (a === "msgdel") msgDel(id);
+  else if (a === "msgdelall") msgDelSeen();
   else if (a === "msgopen") msgDetail(id);
   else if (a === "msgview") { const m = S.ms.find((x) => x.id === id); if (m && msgTarget(m)) msgView(m); }
   else if (a === "msgskip2") { const m = S.ms.find((x) => x.id === id); if (m) { msgDone(m); render(); msgListSheet(); toast(L("Message ignoré", "Message dismissed")); } }
@@ -6834,7 +6903,7 @@ async function load() {
     S.go = S.go || [];
     S.to = S.to || [];
     S.sh = S.sh || [];
-    S.ms = S.ms || [];
+    S.ms = (S.ms || []).filter((m) => !MS_GONE.has(m.id));
     S.cf = S.cf || [];
     shareSoon();
     S.loaded = 1;
@@ -7069,7 +7138,7 @@ document.addEventListener("touchcancel", () => { if (SWP.m === "row") gstReset(S
 let IDLE_T = null;
 function idleArm() {
   clearTimeout(IDLE_T);
-  const v = S.set && S.set.idle, d = v === "off" ? 0 : (+v || 15) * 1000;
+  const v = S.set && S.set.idle, d = v === "off" ? 0 : (+v || 10) * 1000;
   if (!d || SHP || SHL) return;
   IDLE_T = setTimeout(idleFire, d);
 }
