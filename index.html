@@ -2589,6 +2589,13 @@ body.srting{overscroll-behavior:none;cursor:grabbing}
 .cfg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 8px}
 .cfg .pb{padding:13px 8px;font-size:14px;font-weight:600}
 .cfg .cfg-w{grid-column:1/-1}
+.cfsl{padding:2px 12px}.cfsi{display:flex;gap:8px;align-items:center;padding:6px 0}.cfsi + .cfsi{border-top:1px solid var(--ln)}
+.cfsi input{border:0;background:none;outline:0;font:inherit;font-size:16px;color:var(--ink);min-width:0;padding:6px 0}
+.cfs_n{flex:1;font-weight:600}.cfs_p{width:92px;flex:none;text-align:right}
+.cfs_x{flex:none;width:30px;height:30px;border-radius:50%;background:var(--soft);color:var(--mu);font-size:18px;line-height:1}
+.cfdo{display:block;width:100%;text-align:left;border:1px solid var(--ln);border-radius:16px;padding:13px 15px;margin-top:10px;background:var(--hc)}
+.cfdo b{display:block;font-weight:600;font-size:15px}.cfdo small{display:block;color:var(--mu);font-size:13px;margin-top:3px}
+.cfdo.rd b{color:var(--rd)}.cfdo.off{opacity:.55}
 .cfsr{display:flex;align-items:center;gap:12px;padding:9px 0}.cfsr + .cfsr{border-top:1px solid var(--ln)}
 .cfsr .grow small{display:block;color:var(--mu);font-size:13px}
 .cfsr .grow b{display:block;font-weight:600}.cfsr .cp{font-size:15px;font-weight:700;white-space:nowrap}
@@ -5085,7 +5092,7 @@ function fshopApprove(m, fid) {
 function cfShopAdd(fid, items) {
   const f = cfGet(fid);
   if (!f || !items.length) return 0;
-  items.forEach((x) => { const o = { id: uid(), nom: x, qte: "", prix: 0, freq: 0, lastBought: "", prevBought: "", expId: "", priorite: "NORMALE", date: today(), creeLe: rcNow(), fund: fid }; S.shop.push(o); sync("saveShop", o); });
+  items.forEach((x) => { const it = typeof x === "string" ? { nom: x, prix: 0 } : x; const o = { id: uid(), nom: it.nom, qte: "", prix: +it.prix > 0 ? +it.prix : 0, freq: 0, lastBought: "", prevBought: "", expId: "", priorite: "NORMALE", date: today(), creeLe: rcNow(), fund: fid }; S.shop.push(o); sync("saveShop", o); });
   render();
   toast(L(`${items.length} course${items.length > 1 ? "s" : ""} ajoutée${items.length > 1 ? "s" : ""} · argent de ${f.nom}`, `${items.length} item${items.length > 1 ? "s" : ""} added · ${f.nom}’s money`));
   return items.length;
@@ -5097,21 +5104,61 @@ const cfShopPending = (fid) => { const T = today(); return S.shop.filter((i) => 
 function cfShopSheet(fid) {
   const f = cfGet(fid);
   if (!f) return cfListSheet();
-  const who = esc(f.nom);
-  sheet(`<h3 class="st">${L("Courses pour ", "Shopping for ") + who}</h3><p class="ss">${L(`Une course par ligne. Elles vont directement dans ta liste de courses, marquées « Argent de ${who} ». Quand tu les coches, le prix est dépensé sur son argent : ce n’est pas ta dépense et ça ne devient pas une dette.`, `One item per line. They go straight into your shopping list, marked “${who}’s money”. When you tick them, the price is spent from their money: not your expense and not a debt.`)}</p>
-    <div class="box"><textarea id="cfs_l" rows="7" maxlength="2000" placeholder="${L("Riz 5 kg\nHuile\nSavon", "Rice 5 kg\nOil\nSoap")}" style="width:100%;background:transparent;border:0;color:inherit;font:inherit;font-size:16px;padding:12px 14px;resize:none;box-sizing:border-box"></textarea></div>
-    <p class="zfoot" id="cfs_n" style="text-align:left">${L("30 courses au maximum à la fois. Tu pourras indiquer le prix au moment de l’achat.", "Up to 30 items at a time. You can enter the price when you buy.")}</p>
+  const who = esc(f.nom), held = Math.max(0, cfData(f).held), pend = sum(cfShopPending(fid), (i) => +i.prix || 0);
+  const rowH = (n, pr) => `<div class="cfsi"><input class="cfs_n" maxlength="80" placeholder="${L("Course", "Item")}" value="${esc(n || "")}" enterkeyhint="next"><input class="cfs_p" type="number" inputmode="decimal" placeholder="${L("Prix", "Price")}" value="${pr || ""}" enterkeyhint="next"><button class="cfs_x" aria-label="${L("Retirer la ligne", "Remove line")}">×</button></div>`;
+  sheet(`<h3 class="st">${L("Courses pour ", "Shopping for ") + who}</h3><p class="ss">${L(`Une course par ligne, avec son prix. Elles vont directement dans ta liste, marquées « Argent de ${who} ». Quand tu les coches, ce prix est dépensé sur son argent (modifiable avant l’achat) : ce n’est pas ta dépense et ça ne devient pas une dette.`, `One item per line, with its price. They go straight into your list, marked “${who}’s money”. When you tick them, that price is spent from their money (editable before buying): not your expense and not a debt.`)}</p>
+    <div class="box cfsl" id="cfs_rows">${rowH() + rowH() + rowH()}</div>
+    <button class="inl" id="cfs_add">+ ${L("Ajouter une ligne", "Add a line")}</button>
+    <div class="box">${cfKv(L("Total de ces courses", "Total of these items"), `<span id="cfs_tot">${mdot(0)}</span>`)}${cfKv(L("Gardé pour ", "Held for ") + who, mdot(held))}${pend > 0 ? cfKv(L("Déjà en attente", "Already pending"), mdot(pend)) : ""}</div>
+    <p class="warn" id="cfs_w" style="display:none"></p>
+    <p class="zfoot" style="text-align:left">${L("Prix facultatif : sans prix, il te sera demandé au moment de l’achat. 30 courses au maximum à la fois.", "Price optional: without one, you are asked when buying. Up to 30 items at a time.")}</p>
     <div class="two"><button class="pb" data-a="cfopen" data-id="${fid}">${L("Annuler", "Cancel")}</button><button class="pp" id="cfs_ok">${L("Ajouter", "Add")}</button></div>`);
-  const ta = $("#cfs_l"), btn = $("#cfs_ok");
-  const upd = () => { const n = cfShopLines(ta.value).length; btn.textContent = n ? L(`Ajouter ${n} course${n > 1 ? "s" : ""}`, `Add ${n} item${n > 1 ? "s" : ""}`) : L("Ajouter", "Add"); };
-  ta.oninput = upd;
+  const box = $("#cfs_rows"), btn = $("#cfs_ok");
+  const read = () => [...box.querySelectorAll(".cfsi")].map((r) => ({ nom: cfShopLines(r.querySelector(".cfs_n").value)[0] || "", prix: parseFloat(r.querySelector(".cfs_p").value) || 0 })).filter((x) => x.nom).slice(0, 30);
+  const upd = () => {
+    const it = read(), tot = sum(it, (x) => x.prix), n = it.length;
+    $("#cfs_tot").textContent = mdot(tot);
+    btn.textContent = n ? L(`Ajouter ${n} course${n > 1 ? "s" : ""}`, `Add ${n} item${n > 1 ? "s" : ""}`) : L("Ajouter", "Add");
+    const w = $("#cfs_w"), over = tot + pend - held;
+    w.style.display = tot > 0 && over > 0 ? "block" : "none";
+    w.textContent = L(`Ces courses dépassent de ${mdot(over)} l’argent gardé pour ${f.nom}.`, `These items exceed the money held for ${f.nom} by ${mdot(over)}.`);
+  };
+  const add = (n, pr, focus) => { box.insertAdjacentHTML("beforeend", rowH(n, pr)); const r = box.lastElementChild; if (focus) r.querySelector(".cfs_n").focus(); return r; };
+  $("#cfs_add").onclick = () => add("", "", true);
+  box.addEventListener("input", upd);
+  box.addEventListener("click", (e) => { const x = e.target.closest(".cfs_x"); if (!x) return; const r = x.parentNode; if (box.children.length > 1) r.remove(); else { r.querySelector(".cfs_n").value = ""; r.querySelector(".cfs_p").value = ""; } upd(); });
+  /* Entrée : du nom au prix, du prix à la ligne suivante (créée si besoin) */
+  box.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const r = e.target.closest(".cfsi");
+    if (e.target.classList.contains("cfs_n")) return r.querySelector(".cfs_p").focus();
+    const nx = r.nextElementSibling;
+    nx ? nx.querySelector(".cfs_n").focus() : add("", "", true);
+  });
+  /* Coller une liste (une course par ligne, « ; » accepté) : une ligne par course ; un nombre en fin de ligne devient le prix */
+  box.addEventListener("paste", (e) => {
+    if (!e.target.classList.contains("cfs_n")) return;
+    const t = (e.clipboardData || window.clipboardData).getData("text");
+    if (!/[\n;]/.test(t)) return;
+    e.preventDefault();
+    const parts = t.split(/[;\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 30);
+    let r = e.target.closest(".cfsi");
+    parts.forEach((line, k) => {
+      const m = /^(.*?)[\s:=-]+(\d[\d\s.]*\d)\s*(f|fcfa|cfa|€|\$)?$/i.exec(line), nom = m ? m[1] : line, pr = m ? String(m[2]).replace(/[\s.]/g, "") : "";
+      if (k > 0) r = r.nextElementSibling && !r.nextElementSibling.querySelector(".cfs_n").value ? r.nextElementSibling : add();
+      r.querySelector(".cfs_n").value = cfShopLines(nom)[0] || "";
+      if (pr) r.querySelector(".cfs_p").value = pr;
+    });
+    upd();
+  });
   btn.onclick = () => {
-    const items = cfShopLines(ta.value);
-    if (!items.length) return toast(L("Écris au moins une course", "Write at least one item"));
-    cfShopAdd(fid, items);
+    const it = read();
+    if (!it.length) return toast(L("Écris au moins une course", "Write at least one item"));
+    cfShopAdd(fid, it);
     cfSheet(fid);
   };
-  setTimeout(() => { try { ta.focus(); } catch (e) {} }, 320);
+  setTimeout(() => { try { box.querySelector(".cfs_n").focus(); } catch (e) {} }, 320);
 }
 function shopAddFrom(m) {
   const o = { id: uid(), nom: noLrm(m.note), qte: m.montant > 1 ? String(m.montant) : "", prix: 0, freq: 0, lastBought: "", priorite: "NORMALE", date: today(), creeLe: rcNow() };
@@ -5315,7 +5362,7 @@ function cfForm(id) {
   sheet(`<h3 class="st">${e ? L("Modifier", "Edit") : L("Nouvelle personne", "New person")}</h3><p class="ss">${L("Quelqu’un qui te confie de l’argent à garder.", "Someone who leaves money with you to keep.")}</p>
     <div class="box"><div class="kv"><span>${L("Prénom ou nom", "Name")}</span><input id="cf_nm" maxlength="40" value="${e ? esc(e.nom) : ""}"></div><div class="kv"><span>${L("Note", "Note")}</span><input id="cf_nt" maxlength="120" placeholder="${L("Facultatif", "Optional")}" value="${e ? esc(e.notes || "") : ""}"></div></div>
     <div class="two"><button class="pb" data-a="${e ? "cfopen" : "cflist"}" data-id="${e ? e.id : ""}">${L("Annuler", "Cancel")}</button><button class="pp" id="cf_ok">${L("Enregistrer", "Save")}</button></div>
-    ${e && !cfData(e).moves.length && !cfShopPending(e.id).length ? `<button class="lk" data-a="cfdel" data-id="${e.id}" style="color:var(--rd)">${L("Supprimer cette personne", "Delete this person")}</button>` : ""}`);
+    ${e ? `<button class="lk" data-a="cfdel" data-id="${e.id}" style="color:var(--rd)">${L("Supprimer cette personne", "Delete this person")}</button>` : ""}`);
   $("#cf_ok").onclick = () => {
     const nom = $("#cf_nm").value.trim();
     if (!nom) return toast(L("Indique un nom", "Enter a name"));
@@ -5364,6 +5411,78 @@ function cfMvInfo(id) {
     <div class="box">${cfKv(L("Montant", "Amount"), mdot(Math.abs(e.montant)))}${e.libelle ? cfKv(L("Libellé", "Label"), esc(e.libelle)) : ""}${e.note ? cfKv(L("Note", "Note"), esc(e.note)) : ""}</div>
     ${k === "use" ? `<p class="zfoot" style="text-align:left">${L("Si tu supprimes ce mouvement, la dette correspondante diminue d’autant.", "If you delete this movement, the matching debt goes down accordingly.")}</p>` : ""}
     <div class="two"><button class="pb" data-a="cfopen" data-id="${fid}">${L("Retour", "Back")}</button><button class="pp" data-a="cfmvdel" data-id="${id}" style="background:var(--rd)">${L("Supprimer", "Delete")}</button></div>`);
+}
+/* ===================================================================
+   SUPPRIMER UNE PERSONNE
+   « list » : la retire de la liste, garde tout l'historique (possible seulement si son argent gardé est à 0 : sinon cet argent
+              deviendrait du « disponible » par erreur). La dette « argent confié » éventuelle reste dans tes dettes.
+   « all »  : efface tout ce qui la concerne (mouvements, dette cd_ et ses remboursements, courses) : comme si rien n'avait été saisi.
+   Dans les deux cas : ses courses en attente sont retirées, son partage est arrêté, ses messages sont supprimés.
+   =================================================================== */
+function cfDelPlan(fid, mode) {
+  const f = cfGet(fid), c = cfData(f), p = (x) => String(x.id).startsWith("cf_" + fid + "_") || String(x.id).startsWith("cb_" + fid + "_") || String(x.id).startsWith("cu_" + fid + "_");
+  const item = S.items.find((i) => i.id === "cd_" + fid);
+  return {
+    f, c,
+    exp: mode === "all" ? S.exp.filter(p) : [],
+    item: mode === "all" ? item || null : null,
+    tx: mode === "all" && item ? S.tx.filter((t) => t.itemId === item.id) : [],
+    shop: S.shop.filter((i) => i.fund === fid && (mode === "all" || cfShopPending(fid).includes(i))),
+    sh: (S.sh || []).filter((x) => x.ref === "f:" + fid),
+    ms: (S.ms || []).filter((m) => msgRef(m) === "f:" + fid)
+  };
+}
+function cfDelSheet(fid) {
+  const f = cfGet(fid);
+  if (!f) return cfListSheet();
+  const c = cfData(f), who = esc(f.nom), held = Math.round(c.held), nMv = c.moves.length, nShop = cfShopPending(fid).length, canList = Math.abs(held) < 1;
+  const extra = [nShop ? L(`${nShop} course${nShop > 1 ? "s" : ""} en attente retirée${nShop > 1 ? "s" : ""}`, `${nShop} pending item${nShop > 1 ? "s" : ""} removed`) : "", (S.sh || []).some((x) => x.ref === "f:" + fid) ? L("partage arrêté", "sharing stopped") : ""].filter(Boolean).join(" · ");
+  if (!nMv) {
+    sheet(`<h3 class="st">${L("Supprimer ", "Delete ") + who} ?</h3><p class="ss">${L("Aucun mouvement enregistré pour cette personne.", "No movement recorded for this person.")}${extra ? " " + extra + "." : ""}</p>
+      <div class="two"><button class="pb" data-a="cfedit" data-id="${fid}">${L("Annuler", "Cancel")}</button><button class="pp" data-a="cfdelgo" data-id="${fid}:all" style="background:var(--rd)">${L("Supprimer", "Delete")}</button></div>`);
+    return;
+  }
+  sheet(`<h3 class="st">${L("Supprimer ", "Delete ") + who}</h3><p class="ss">${L(`${nMv} mouvement${nMv > 1 ? "s" : ""} enregistré${nMv > 1 ? "s" : ""}. Choisis ce que deviennent ses données.`, `${nMv} movement${nMv > 1 ? "s" : ""} recorded. Choose what happens to their data.`)}</p>
+    <div class="box">${cfKv(c.held < 0 ? L("Avancé pour lui/elle", "Advanced for them") : L("Gardé pour lui/elle", "Held for them"), mdot(c.held))}${cfKv(L("Utilisé par moi (à rendre)", "Used by me (to give back)"), mdot(c.debt))}</div>
+    <button class="cfdo ${canList ? "" : "off"}" ${canList ? `data-a="cfdelgo" data-id="${fid}:list"` : "disabled"}><b>${L("Retirer de la liste, garder l’historique", "Remove from the list, keep the history")}</b>
+      <small>${canList ? L(`Ses mouvements restent dans tes comptes et tes dépenses, tes soldes ne bougent pas.${c.debt > 0 ? " La dette de " + mdot(c.debt) + " envers " + who + " reste dans tes dettes." : ""}`, `Their movements stay in your accounts and expenses; your balances do not change.${c.debt > 0 ? " The " + mdot(c.debt) + " debt to " + who + " stays in your debts." : ""}`)
+        : L(`Impossible tant que tu gardes ${mdot(c.held)} pour ${who} : cet argent serait compté comme le tien. Enregistre d’abord une remise (ou corrige ses mouvements).`, `Not possible while you hold ${mdot(c.held)} for ${who}: that money would count as yours. Record a give-back first (or fix their movements).`)}</small></button>
+    <button class="cfdo rd" data-a="cfdelgo" data-id="${fid}:all"><b>${L("Tout effacer", "Erase everything")}</b>
+      <small>${L(`Comme si rien n’avait été saisi : ses ${nMv} mouvements${c.item ? ", la dette associée et ses remboursements" : ""} et ses courses sont supprimés. Les soldes de tes comptes sont recalculés sans eux. À choisir pour une erreur de saisie ou un essai.`, `As if nothing had been entered: their ${nMv} movements${c.item ? ", the linked debt and its repayments" : ""} and shopping items are deleted. Your account balances are recalculated without them. Use it for a mistake or a test.`)}</small></button>
+    ${extra ? `<p class="zfoot" style="text-align:left">${L("Dans les deux cas : ", "In both cases: ") + extra}.</p>` : ""}
+    <div class="two"><button class="pb" data-a="cfedit" data-id="${fid}">${L("Annuler", "Cancel")}</button></div>`);
+}
+function cfDelete(fid, mode) {
+  const f = cfGet(fid);
+  if (!f) return cfListSheet();
+  if (mode === "list" && Math.abs(cfData(f).held) >= 1) return cfDelSheet(fid);
+  const P = cfDelPlan(fid, mode), ids = (a) => a.map((x) => x.id);
+  if (mode === "all" && (P.exp.length || P.tx.length)) {
+    const ex = ids(P.exp), tx = ids(P.tx);
+    if (!guardOp((D2) => { D2.exp = D2.exp.filter((e) => !ex.includes(e.id)); D2.tx = D2.tx.filter((t) => !tx.includes(t.id)); })) return;
+  }
+  if (mode === "all" && !confirm(L(`Tout effacer pour ${f.nom} ? ${P.exp.length + P.tx.length} opération(s) seront supprimées.`, `Erase everything for ${f.nom}? ${P.exp.length + P.tx.length} operation(s) will be deleted.`))) return;
+  const drop = (arr, list) => arr.filter((x) => !list.includes(x));
+  S.cf = drop(S.cf || [], [f]);
+  S.exp = drop(S.exp, P.exp); S.tx = drop(S.tx, P.tx); S.shop = drop(S.shop, P.shop); S.sh = drop(S.sh || [], P.sh);
+  if (P.item) S.items = drop(S.items, [P.item]);
+  sync("setDeleted", "cf", f.id, true);
+  P.exp.forEach((x) => sync("setDeleted", "exp", x.id, true));
+  P.tx.forEach((x) => sync("setDeleted", "tx", x.id, true));
+  if (P.item) sync("setDeleted", "item", P.item.id, true);
+  P.shop.forEach((x) => sync("setDeleted", "shop", x.id, true));
+  P.sh.forEach((x) => sync("setDeleted", "sh", x.id, true));
+  P.ms.forEach(msgDrop);
+  render(); cfListSheet();
+  toast(L(`Fiche de ${f.nom} supprimée`, `${f.nom} deleted`) + negNote(), () => {
+    S.cf = (S.cf || []).concat([f]); sync("setDeleted", "cf", f.id, false);
+    S.exp = S.exp.concat(P.exp); P.exp.forEach((x) => sync("setDeleted", "exp", x.id, false));
+    S.tx = S.tx.concat(P.tx); P.tx.forEach((x) => sync("setDeleted", "tx", x.id, false));
+    if (P.item) { S.items.push(P.item); sync("setDeleted", "item", P.item.id, false); }
+    S.shop = S.shop.concat(P.shop); P.shop.forEach((x) => sync("setDeleted", "shop", x.id, false));
+    S.sh = (S.sh || []).concat(P.sh); P.sh.forEach((x) => sync("setDeleted", "sh", x.id, false));
+    render(); cfSheet(f.id);
+  });
 }
 /* Côté destinataire : proposer une liste de courses à faire avec son argent (le propriétaire valide) */
 function fshopSheet(P) {
@@ -6769,7 +6888,8 @@ document.addEventListener("click", (e) => {
   else if (a === "cfshopgo") { S.tab = "shop"; closeSheet(); render(); scrollTo(0, 0); }
   else if (a === "cfbuy") { const i = S.shop.find((x) => x.id === id); if (i) { const fid = i.fund; if (+i.prix > 0) { buy(id); if (cfGet(fid)) cfSheet(fid); } else priceSheet(id, cfGet(fid) ? fid : ""); } }
   else if (a === "cfmvdel") { const fid = String(id).split("_")[1]; if (confirm(L("Supprimer ce mouvement ?", "Delete this movement?"))) { del("exp", id); setTimeout(() => cfSheet(fid), 380); } }
-  else if (a === "cfdel") { if (confirm(L("Supprimer cette personne ?", "Delete this person?"))) { S.cf = (S.cf || []).filter((x) => x.id !== id); closeSheet(); render(); sync("setDeleted", "cf", id, true); setTimeout(cfListSheet, 380); } }
+  else if (a === "cfdel") cfDelSheet(id);
+  else if (a === "cfdelgo") { const [fid, mode] = String(id).split(":"); cfDelete(fid, mode); }
   else if (a === "msgret") { const m = S.ms.find((x) => x.id === id), t = m && msgTarget(m); if (t && t.kind === "f") { const f = cfGet(t.id); msgDone(m); render(); cfMove(f.id, "ret", { amount: m.total ? Math.max(0, cfData(f).held) : m.montant, note: noLrm(m.note) }); } }
   else if (a === "msghist") msgListSheet(true);
   else if (a === "msgdel") msgDel(id);
