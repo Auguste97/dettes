@@ -2580,6 +2580,21 @@ body.srting{overscroll-behavior:none;cursor:grabbing}
 .br-cta{width:100%;background:var(--ink);color:var(--bg);border-radius:20px;padding:18px;font-size:17px;font-weight:700}
 .br-l{display:block;margin:14px auto 0;color:var(--mu);font-size:14px;font-weight:600;padding:6px 10px}
 @media (prefers-reduced-motion:reduce){.bc{animation:none;opacity:1}.dc-body,.dr,.dc-ch,.brief{transition:none}}
+
+#imsum{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;padding:calc(12px + var(--st)) 24px calc(24px + var(--sb));max-width:520px;margin:0 auto;left:0;right:0;transform:translateY(105%);transition:transform .32s ease}
+#imsum.on{transform:none}
+.im-top{display:flex;justify-content:flex-end;margin-bottom:12px}
+.im-x{width:36px;height:36px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-size:18px;color:var(--mu)}
+.im-body{flex:1;display:flex;flex-direction:column;justify-content:center;text-align:left;padding:0 4px 24px}
+.im-kicker{font-size:14px;color:var(--mu);margin-bottom:18px}
+.im-title{font-size:clamp(26px,7vw,34px);font-weight:700;letter-spacing:-1px;line-height:1.2;margin:0 0 12px}
+.im-sub{font-size:15px;color:var(--mu);line-height:1.45;margin-bottom:28px}
+.im-list{list-style:none;padding:0;margin:0 0 28px}
+.im-list li{display:flex;align-items:center;gap:12px;padding:10px 0;font-size:15px;border-bottom:1px solid var(--ln)}
+.im-list li:last-child{border-bottom:0}
+.im-dot{width:8px;height:8px;border-radius:50%;background:var(--ink);flex:none}
+.im-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:auto}
+.im-actions .pp,.im-actions .pb{padding:16px;border-radius:30px;font-weight:600}
 </style>
 </head>
 <body><div id="app"></div><div id="fab"></div><div id="ov"></div><div id="sh"></div><div id="toast"></div>
@@ -3172,7 +3187,7 @@ var Engine = (function () {
     if (num(p.unallocated) > 0) A.push({ key: 'alloc', prio: 1, amount: num(p.unallocated), go: { a: 'zbb' },
       title: ['Affecter tes revenus', 'Allocate your income'], cta: ['Plan', 'Plan'],
       why: [fmt(p.unallocated) + ' attendent d’être répartis : la dîme d’abord, puis les dettes, les essentiels et l’épargne.', fmt(p.unallocated) + ' still need a plan: tithe first, then debts, essentials and savings.'] });
-    else if (num(p.dimeRemaining) > 0) A.push({ key: 'dime', prio: 2, amount: num(p.dimeRemaining), go: { a: 'zbb' },
+    else if (num(p.dimeRemaining) > 0) A.push({ key: 'dime', prio: 2, amount: num(p.dimeRemaining), go: { a: 'dime' },
       title: ['Verser la dîme', 'Pay the tithe'], cta: ['Plan', 'Plan'],
       why: ['Il reste ' + fmt(p.dimeRemaining) + ' de dîme à verser ce mois-ci : elle est inviolable et passe avant tout.', fmt(p.dimeRemaining) + ' of tithe is still due this month: it is inviolable and comes first.'] });
     if (p.msg) A.push({ key: 'msg', prio: 2.5, amount: 0, mid: p.msg.mid, go: p.msg.kind === 'g' ? { a: 'goal', id: p.msg.id } : p.msg.kind === 's' ? { a: 'shop' } : { a: 'debt', id: p.msg.id },
@@ -3431,7 +3446,7 @@ function cacheSave() {
 async function sync(fn, ...a) {
   try {
     await api(fn, ...a);
-    if (/^(saveTransaction|saveExpense|saveItem|saveGoal|setDeleted)$/.test(fn)) shareSoon();
+    if (/^(saveTransaction|saveExpense|saveItem|saveGoal|saveAccount|setDeleted)$/.test(fn)) shareSoon();
   } catch (e) {
     toast("\xC9chec de l\u2019enregistrement : " + (e.message || e));
     load();
@@ -3749,6 +3764,84 @@ function cowSay(step) {
   el.classList.add("pop");
 }
 
+
+/* ===== Résumé immersif (écran de veille accueil) ===== */
+let idleT = null, idleArmed = false;
+function resetIdle() {
+  clearTimeout(idleT);
+  if (S.tab !== "home" || document.getElementById("imsum") || $("#sh.on") || document.hidden) return;
+  idleT = setTimeout(() => { if (S.tab === "home" && !document.getElementById("imsum") && !$("#sh.on")) immersiveSum(true); }, 12000);
+}
+function immersiveSum(fromIdle) {
+  const h = homeStats();
+  const s = S.acc.length ? stsData() : null;
+  const name = (S.set.nom || "").trim();
+  const hello = name ? L(`Bonjour ${name}`, `Hi ${name}`) : L("Voici ton résumé", "Here's your summary");
+  const main = s
+    ? (s.short
+      ? L(`Tes engagements dépassent tes liquidités de <b class="am2">${shortN(s.short)}</b>.`, `Your commitments exceed your cash by <b class="am2">${shortN(s.short)}</b>.`)
+      : L(`Tu peux dépenser <b class="am2">${shortN(s.sts)}</b> sans toucher à tes engagements.`, `You can spend <b class="am2">${shortN(s.sts)}</b> without touching your commitments.`))
+    : L(`Tu as <b class="am2">${shortN(h.spent)}</b> de dépenses ce mois-ci.`, `You have <b class="am2">${shortN(h.spent)}</b> in spending this month.`);
+  const bullets = [];
+  if (h.nl > 0) bullets.push(L(`${h.nl} dette${h.nl > 1 ? "s" : ""} en retard`, `${h.nl} overdue debt${h.nl > 1 ? "s" : ""}`));
+  if (h.rD > 0) bullets.push(L(`${shortN(h.rD)} de dettes restantes`, `${shortN(h.rD)} of debts remaining`));
+  const dime = Engine.dimeStatus(S, today().slice(0, 7));
+  if (dime.remaining > 0) bullets.push(L(`${shortN(dime.remaining)} de dîme à verser`, `${shortN(dime.remaining)} of tithe to pay`));
+  if (h.shN > 0) bullets.push(L(`${h.shN} course${h.shN > 1 ? "s" : ""} à faire`, `${h.shN} shopping item${h.shN > 1 ? "s" : ""}`));
+  if (h.un > 0) bullets.push(L(`${shortN(h.un)} de revenus à affecter`, `${shortN(h.un)} of income to allocate`));
+  if (!bullets.length) bullets.push(L("Tout est calme pour le moment", "Everything is calm for now"));
+  const list = bullets.slice(0, 5).map((t) => `<li><span class="im-dot"></span><span>${t}</span></li>`).join("");
+  let el = document.getElementById("imsum");
+  if (!el) { el = document.createElement("div"); el.id = "imsum"; document.body.appendChild(el); }
+  el.innerHTML = `<div class="im-top"><button class="im-x" data-a="imclose" aria-label="Fermer">✕</button></div>
+    <div class="im-body">
+      <div class="im-kicker">${esc(hello)}${fromIdle ? " · " + L("en veille", "idle") : ""}</div>
+      <h2 class="im-title">${main}</h2>
+      <p class="im-sub">${L("Aperçu de ta situation.", "Snapshot of your situation.")}</p>
+      <ul class="im-list">${list}</ul>
+      <div class="im-actions">
+        <button class="pb" data-a="sts">${L("Prévision", "Forecast")}</button>
+        <button class="pp" data-a="imclose">${L("Continuer", "Continue")}</button>
+      </div>
+    </div>`;
+  requestAnimationFrame(() => el.classList.add("on"));
+}
+function closeImmersive() {
+  const el = document.getElementById("imsum");
+  if (!el) return;
+  el.classList.remove("on");
+  setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 320);
+  resetIdle();
+}
+
+/* ===== Dîme : enregistrer un versement ===== */
+function dimePaySheet() {
+  const ym = today().slice(0, 7), d = Engine.dimeStatus(S, ym);
+  sheet(`<h3 class="st">${L("Dîme", "Tithe")}</h3>
+    <p class="ss">${L("Suivi du mois en cours", "Current month tracking")}</p>
+    <div class="box soft">
+      <div class="kv"><span>${L("Base tithable", "Tithable base")}</span><b>${mdot(d.base)}</b></div>
+      <div class="kv"><span>${L("Dîme due", "Tithe due")}</span><b>${mdot(d.due)}</b></div>
+      <div class="kv"><span>${L("Déjà versée", "Already paid")}</span><b>${mdot(d.paid)}</b></div>
+      <div class="kv"><span>${L("Reste à verser", "Still to pay")}</span><b class="${d.remaining > 0 ? "rd" : "gr"}">${mdot(d.remaining)}</b></div>
+    </div>
+    ${d.remaining > 0 ? `
+    <div class="amtin"><input id="dm_m" type="number" inputmode="decimal" value="${d.remaining}"><em>${esc(S.set.devise)}</em></div>
+    ${S.acc.length ? `<div class="box"><div class="kv"><span>${L("Compte", "Account")}</span><select id="dm_c">${S.acc.map((a) => `<option value="${a.id}" ${a.id === defAcc() ? "selected" : ""}>${esc(a.nom)}</option>`).join("")}</select></div></div>` : ""}
+    <div class="two one"><button class="pp" id="dm_ok">${L("Marquer comme versée", "Mark as paid")}</button></div>` : `<p class="ss" style="margin-top:16px">${L("Dîme à jour pour ce mois.", "Tithe is up to date this month.")}</p><div class="two one"><button class="pp" data-a="close">${L("Fermer", "Close")}</button></div>`}`);
+  if ($("#dm_ok")) $("#dm_ok").onclick = () => {
+    const m = parseFloat($("#dm_m").value) || 0;
+    if (!(m > 0)) return toast(L("Montant requis", "Amount required"));
+    const o = { id: uid(), type: "DEP", libelle: L("Dîme", "Tithe"), montant: m, categorie: "DIME", compte: $("#dm_c") ? $("#dm_c").value : defAcc(), date: today(), moyen: S.set.moyen || "ESPECES", note: L("Versement dîme", "Tithe payment"), creeLe: rcNow() };
+    if (!guardOp((D2) => D2.exp.push(o))) return;
+    S.exp.push(o);
+    sync("saveExpense", o);
+    closeSheet();
+    render();
+    toast(L("Dîme enregistrée", "Tithe recorded"));
+  };
+}
+
 function accueil() {
   const h = homeStats(), hk = S.hk || "DEP", ha = S.ha || "", m = cowMsgs(h), pop = S.cp ? " pop" : "";
   S.cp = 0;
@@ -3822,7 +3915,7 @@ function eView(e) {
   return { ic: `<span class="ci" style="background:${c[2]}22">${c[1]}</span>`, t: e.libelle || c[0], s: c[0], sg: "\u2212", cls: "" };
 }
 const ACOL = { violet: ["#6c5ce7", "#9a8cff"], blue: ["#2f7bf0", "#62a8ff"], green: ["#1f9d5b", "#52c98b"], orange: ["#ee7d2c", "#ffb067"], pink: ["#d23fd8", "#f48cf7"], ink: ["#15151c", "#454552"] };
-const ATYPE = { CASH: ["Esp\xE8ces", "\u{1F4B5}"], BANK: ["Banque", "\u{1F3E6}"], MOMO: ["Mobile money", "\u{1F4F1}"], SAV: ["\xC9pargne", "\u{1F416}"], OTHER: ["Autre", "\u{1F45B}"] };
+const ATYPE = { CASH: ["Esp\xE8ces", "\u{1F4B5}"], BANK: ["Banque", "\u{1F3E6}"], MOMO: ["Mobile money", "\u{1F4F1}"], SAV: ["\xC9pargne", "\u{1F416}"], CONF: ["Confiance", "\u{1F91D}"], OTHER: ["Autre", "\u{1F45B}"] };
 let AC = {};
 const acOf = (id) => id ? S.acc.find((a) => a.id === id) : void 0;
 const accGrad = (c) => {
@@ -3851,18 +3944,74 @@ function defAcc() {
   return ok(S.ca) || ok(S.set.compteDef) || (S.acc[0] ? S.acc[0].id : "");
 }
 
+/** Dépense sur compte Confiance.
+ * forOwner=true : demandé par le proche → pas de dette
+ * forOwner=false : utilisé pour soi → crée/augmente une dette */
+function onConfianceSpend(exp, forOwner) {
+  if (!exp || exp.type !== "DEP" || !(+exp.montant > 0) || !exp.compte) return;
+  const a = acOf(exp.compte);
+  if (!a || a.type !== "CONF") return;
+  const who = (a.contact || a.nom || "").trim();
+  const amt = +exp.montant;
+  const tag = forOwner ? "confiance:owner:" + a.id : "confiance:self:" + a.id;
+  if (!exp.note) exp.note = "";
+  if (!String(exp.note).includes("confiance:")) {
+    exp.note = (exp.note ? exp.note + " · " : "") + (forOwner ? L("Pour", "For") + " " + who : L("Utilisé pour moi", "Used for myself")) + " · " + tag;
+    const ek = S.exp.findIndex((x) => x.id === exp.id);
+    if (ek >= 0) { S.exp[ek].note = exp.note; sync("saveExpense", S.exp[ek]); }
+  }
+  if (forOwner) {
+    shareSoon();
+    toast(L(`Dépensé pour ${who} · pas de dette`, `Spent for ${who} · no debt`));
+    return;
+  }
+  let debt = S.items.find((i) => i.type === "DETTE" && !st(i).solde && (i.compteEmprunt === a.id || String(i.notes || "").includes("confiance:" + a.id)));
+  if (!debt) {
+    debt = { id: uid(), type: "DETTE", nom: who, contact: who, montant: amt, echeance: "", notes: "Argent confié utilisé · confiance:" + a.id, creeLe: today(), supprime: false, mensualite: 0, jourEcheance: 0, priorite: "NORMALE", emprunt: true, compteEmprunt: a.id };
+    S.items.push(debt);
+    sync("saveItem", debt);
+  } else {
+    debt.montant = (+debt.montant || 0) + amt;
+    debt.emprunt = true;
+    debt.compteEmprunt = a.id;
+    sync("saveItem", debt);
+  }
+  shareSoon();
+  toast(L(`Dette de ${mdot(amt)} envers ${who}`, `Debt of ${mdot(amt)} toward ${who}`));
+}
+
+function askConfianceDest(exp, then) {
+  const a = acOf(exp && exp.compte);
+  if (!a || a.type !== "CONF") { if (then) then(); return; }
+  const who = a.contact || a.nom || L("le proche", "the owner");
+  sheet(`<h3 class="st">${L("Argent confié", "Entrusted money")}</h3>
+    <p class="ss">${L("Cette dépense sort du compte", "This expense comes from")} <b>${esc(a.nom)}</b>.</p>
+    <div style="margin-top:14px">
+      <button class="r" id="cf_me"><span class="ci" style="background:var(--soft)">🙋</span><span class="grow"><b>${L("Pour moi", "For me")}</b><small>${L("Je dois cet argent → une dette est créée", "I owe this money → a debt is created")}</small></span></button>
+      <button class="r" id="cf_own"><span class="ci" style="background:var(--soft)">🤝</span><span class="grow"><b>${L("Pour", "For")} ${esc(who)}</b><small>${L("À sa demande → pas de dette", "At their request → no debt")}</small></span></button>
+    </div>
+    <button class="pb" data-a="close" style="margin-top:16px;width:100%">${L("Annuler", "Cancel")}</button>`);
+  $("#cf_me").onclick = () => { closeSheet(); onConfianceSpend(exp, false); if (then) then(); };
+  $("#cf_own").onclick = () => { closeSheet(); onConfianceSpend(exp, true); if (then) then(); };
+}
+
 function accForm(id) {
   const e = id ? acOf(id) : null;
-  AC = e ? { ...e } : { id: uid(), nom: "", type: "BANK", couleur: "violet", solde: "" };
+  AC = e ? { ...e } : { id: uid(), nom: "", type: "BANK", couleur: "violet", solde: "", contact: "" };
   sheet(`<h3 class="st">${e ? "Modifier le compte" : "Nouveau compte"}</h3><p class="ss">Chaque d\xE9pense, revenu ou \xE9pargne est rattach\xE9 \xE0 un compte.</p>
   <div class="chips" style="margin-top:14px">${Object.entries(ATYPE).map(([k, v]) => `<button class="chip ${AC.type === k ? "on" : ""}" data-at="${k}">${v[1]} ${v[0]}</button>`).join("")}</div>
   <div class="avs">${Object.keys(ACOL).map((k) => `<button class="avb ${AC.couleur === k ? "on" : ""}" data-ac="${k}" aria-label="${k}"><span style="display:block;width:36px;height:36px;border-radius:50%;background:${accGrad({ couleur: k })}"></span></button>`).join("")}</div>
-  <div class="box"><div class="kv"><span>Nom</span><input id="a_n" placeholder="Ex. Compte courant" value="${esc(AC.nom)}"></div><div class="kv"><span>Solde de d\xE9part</span><input id="a_s" type="number" inputmode="decimal" placeholder="0" value="${AC.solde}"></div></div>
+  <div class="box"><div class="kv"><span>Nom</span><input id="a_n" placeholder="Ex. Compte courant" value="${esc(AC.nom)}"></div>
+  <div class="kv" id="a_contact_row" style="${AC.type === "CONF" ? "" : "display:none"}"><span>${L("Propriétaire", "Owner")}</span><input id="a_ct" placeholder="${L("Nom du proche", "Relative’s name")}" value="${esc(AC.contact || "")}"></div>
+  <div class="kv"><span>Solde de d\xE9part</span><input id="a_s" type="number" inputmode="decimal" placeholder="0" value="${AC.solde}"></div></div>
+  ${AC.type === "CONF" ? `<p class="ss">${L("Argent confié : dépense « pour moi » → dette ; « pour le proche » → pas de dette.", "Entrusted money: spend “for me” → debt; “for the owner” → no debt.")}</p>` : ""}
   <div class="two"><button class="pb" data-a="close">Annuler</button><button class="pp" id="ok">Enregistrer</button></div>${e ? `<button class="lk" data-a="delAcc" data-id="${id}">Supprimer le compte</button>` : ""}`);
   $("#ok").onclick = () => {
     const n = $("#a_n").value.trim();
     if (!n) return toast("Nom requis");
-    const o = { ...AC, nom: n, solde: parseFloat($("#a_s").value) || 0, creeLe: AC.creeLe || today() };
+    const ct = ($("#a_ct") && $("#a_ct").value.trim()) || "";
+    if (AC.type === "CONF" && !ct) return toast(L("Indique le nom du proche", "Enter the relative’s name"));
+    const o = { ...AC, nom: n, solde: parseFloat($("#a_s").value) || 0, contact: AC.type === "CONF" ? ct : (AC.contact || ""), creeLe: AC.creeLe || today() };
     const k = S.acc.findIndex((x) => x.id === o.id);
     k < 0 ? S.acc.push(o) : S.acc[k] = o;
     S.ca = o.id;
@@ -4123,7 +4272,8 @@ function accSheet() {
     <div class="fchips wrap">${chips}</div>
     <div class="acard">
       ${a.virt ? "" : `<button class="aedit" data-a="editAcc" data-id="${a.id}" aria-label="Modifier">${SVG('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>')}</button>`}
-      <div class="an">${esc(a.nom)}</div>
+      ${!a.virt && a.type === "CONF" ? SHBTN("c:" + a.id).replace('class="gtool"', 'class="gtool" style="position:absolute;top:14px;right:48px"') : ""}
+      <div class="an">${esc(a.nom)}${a.type === "CONF" && a.contact ? ` <small style="color:var(--mu);font-weight:500">· ${esc(a.contact)}</small>` : ""}</div>
       <div class="pbig ${bal < 0 ? "rd" : ""}">${bal < 0 ? "\u2212" : ""}${dot(Math.abs(bal))}<em>${esc(S.set.devise)}</em></div>
       ${barChart(vals, P2)}
       <div class="astats">
@@ -4271,7 +4421,8 @@ function advGo(key) {
   const a = Engine.nextActions(advCtx()).find((x) => x.key === key);
   if (!a) return render();
   const g = a.go;
-  if (g.a === "zbb") zbbModal();
+  if (key === "dime" || g.a === "dime") dimePaySheet();
+  else if (g.a === "zbb") zbbModal();
   else if (g.a === "sts") stsSheet();
   else if (g.a === "debt") detail(g.id);
   else if (g.a === "shop") { S.tab = "shop"; closeSheet(); render(); scrollTo(0, 0); }
@@ -4293,7 +4444,7 @@ function healthSheet() {
     ${gauge(L("Liquidité", "Liquidity"), l.value === null ? "—" : l.value + " " + L("mois", "mo"), l.value === null ? 0 : Math.min(100, l.value / l.target * 100), l.level, `${mdot(l.liquid)} ÷ ${mdot(l.monthlyOut)} ${L("par mois", "per month")}`, H.liquidity.formula)}
     ${gauge(L("Dettes", "Debts"), d.pct === null ? L("Aucune", "None") : d.pct + " %", d.pct || 0, d.level, d.pct === null ? L("Aucune dette en cours", "No debt at the moment") : `${mdot(d.done)} ${L("remboursés sur", "repaid of")} ${mdot(d.total)}`, d.formula)}
     ${gauge(L("Fonds d’urgence", "Emergency fund"), f.pct + " %", f.pct, f.level, `${mdot(f.saved)} / ${mdot(f.target)}`, f.formula)}
-    <div class="two"><button class="pp" data-a="close">${L("Fermer", "Close")}</button></div>`);
+    <div class="two"><button class="pb" data-a="dime">${L("Dîme", "Tithe")}</button><button class="pp" data-a="close">${L("Fermer", "Close")}</button></div>`);
 }
 
 function simDebt(id, x0) {
@@ -4485,6 +4636,17 @@ function sharePayload(key) {
     const h = S.tx.filter((t) => t.itemId === id && t.type === "PAIEMENT").sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3).map((t) => [t.date, t.montant]);
     return { ...base, t: "d", c: isC(i) ? 1 : 0, n: i.nom, a: i.montant, p: s.done, e: u && !u.next ? [u.ds, u.amount] : i.echeance && !s.solde ? [i.echeance, s.reste] : null, h };
   }
+  if (k === "c") {
+    const a = acOf(id);
+    if (!a || a.type !== "CONF") return { ...base, t: "c", n: "", a: 0, p: 0, r: 0, h: [], aid: id };
+    const initial = +a.solde || 0;
+    const bal = typeof accBal === "function" ? accBal(a) : initial;
+    const used = Math.max(0, initial - bal);
+    const hist = S.exp.filter((e) => e.type === "DEP" && e.compte === a.id)
+      .sort((x, y) => String(y.date).localeCompare(String(x.date))).slice(0, 10)
+      .map((e) => [e.date, e.montant, e.libelle || "", String(e.note || "").includes("confiance:owner") ? 1 : 0]);
+    return { ...base, t: "c", n: a.contact || a.nom, a: initial, p: used, r: bal, h: hist, aid: a.id };
+  }
   const g = goalGet(id), p = Engine.goalProgress(S, g, T);
   return { ...base, t: "g", n: goalName(g), a: g.cible, p: p.saved, e: g.date || null };
 }
@@ -4521,6 +4683,14 @@ function shareView(P, live) {
     big = `${got} <span style="font-size:14px;opacity:.6">/ ${it.length} ${L("articles", "items")}</span>`;
     prog = !it.length ? L("Rien à acheter pour l’instant", "Nothing to buy for now") : got >= it.length ? L("Tout est acheté, merci !", "Everything is bought, thank you!") : L(`${pct} % déjà acheté`, `${pct}% already bought`);
     rows = it.map((x) => kv(esc(x[0]) + (x[1] ? " · " + esc(x[1]) : ""), x[2] ? L("Acheté ✓", "Bought ✓") : L("À acheter", "To buy"))).join("") || kv(L("Liste", "List"), L("vide", "empty"));
+  } else if (P.t === "c") {
+    title = L(`Argent confié · ${esc(P.n) || who}`, `Entrusted money · ${esc(P.n) || who}`);
+    sub = L(`${Who} garde cet argent pour toi. Tu peux proposer des courses à faire avec.`, `${Who} is holding this money for you. You can suggest shopping items to buy with it.`);
+    const remain = P.r != null ? P.r : Math.max(0, (P.a || 0) - (P.p || 0));
+    prog = remain <= 0 ? L("Plus rien en dépôt", "Nothing left on deposit") : L(`${dot(remain)} ${esc(S.set.devise)} encore disponibles`, `${dot(remain)} ${esc(S.set.devise)} still available`);
+    big = `${dot(remain)} <span style="font-size:14px;opacity:.6">${esc(S.set.devise)}</span>`;
+    rows = kv(L("Montant confié", "Amount entrusted"), m(P.a)) + kv(L("Déjà utilisé", "Already used"), m(P.p)) + kv(L("Reste disponible", "Still available"), m(remain)) +
+      ((P.h || []).map((x) => kv((x[3] ? L("Pour toi", "For you") : L("Utilisé", "Used")) + " · " + fdate(x[0]) + (x[2] ? " · " + esc(x[2]) : ""), m(x[1]))).join("") || "");
   } else {
     title = esc(P.n);
     sub = L(`${Who} partage cet objectif avec toi. Voici où il en est.`, `${Who} is sharing this goal with you. Here is how it is going.`);
@@ -4533,7 +4703,7 @@ function shareView(P, live) {
     : L("Instantané du", "Snapshot of") + " " + fdate(P.u) + " · " + L("lecture seule. Demande un lien à jour si besoin.", "read-only. Ask for a fresh link if needed.");
   let sent = "";
   try { sent = LIVE && localStorage.getItem("dg_msg_" + LIVE.id) || ""; } catch (e) {}
-  const cta = (P.t === "d" || P.t === "s") && LIVE && LIVE.url ? `<button class="pb" id="mvo" style="width:100%;margin-top:4px;font-size:14px;padding-left:10px;padding-right:10px;white-space:nowrap">${P.t === "s" ? L("Proposer une course…", "Suggest an item…") : P.c ? L("Rembourser ou régler…", "Repay or settle…") : L("Réclamer le reste ou autre chose…", "Claim the rest or something else…")}</button>${sent ? `<p class="zfoot">${L("Dernier message envoyé le", "Last message sent on")} ${fdate(sent)}</p>` : ""}` : "";
+  const cta = (P.t === "d" || P.t === "s" || P.t === "c") && LIVE && LIVE.url ? `<button class="pb" id="mvo" style="width:100%;margin-top:4px;font-size:14px;padding-left:10px;padding-right:10px;white-space:nowrap">${P.t === "s" || P.t === "c" ? L("Proposer une course…", "Suggest an item…") : P.c ? L("Rembourser ou régler…", "Repay or settle…") : L("Réclamer le reste ou autre chose…", "Claim the rest or something else…")}</button>${sent ? `<p class="zfoot">${L("Dernier message envoyé le", "Last message sent on")} ${fdate(sent)}</p>` : ""}` : "";
   $("#app").innerHTML = `<div class="shv"><small>${L("Suivi partagé", "Shared tracker")}</small><h2>${title}</h2><p class="ss" style="text-align:left;margin:-6px 0 14px">${sub}</p>
     <div class="pcard"><div style="font-size:24px;font-weight:700">${big || `${dot(P.p)} <span style="font-size:14px;opacity:.6">/ ${m(P.a)}</span>`}</div><div class="prt"><i style="width:${pct}%;background:var(--c1)"></i></div><div class="psub">${prog}</div></div>
     <div class="box">${rows}</div>
@@ -4541,7 +4711,7 @@ function shareView(P, live) {
     ${cta}
     ${CFG() ? `<button class="pb" id="shx" style="width:100%">${L("Ouvrir mon app", "Open my app")}</button>` : ""}</div>`;
   if ($("#shx")) $("#shx").onclick = () => { location.hash = ""; location.reload(); };
-  if ($("#mvo")) $("#mvo").onclick = () => (P.t === "s" ? propSheet(P) : msgSheet(P));
+  if ($("#mvo")) $("#mvo").onclick = () => ((P.t === "s" || P.t === "c") ? propSheet(P) : msgSheet(P));
 }
 
 /* ===================================================================
@@ -4803,7 +4973,16 @@ const noLrm = (t) => String(t || "").replace(/^\u200E/, "");
 const msgRef = (m) => m.ref || ((S.sh || []).find((x) => x.id === m.shareId) || {}).ref || "";
 const msgItem = (m) => { const r = msgRef(m); return r.startsWith("d:") ? itemOf(r.slice(2)) : null; };
 const msgGoal = (m) => { const r = msgRef(m); return r.startsWith("g:") ? goalGet(r.slice(2)) : null; };
-const msgTarget = (m) => { if (msgRef(m).startsWith("s:")) return { kind: "s", id: "all", nom: L("Courses", "Shopping") }; const i = msgItem(m); if (i) return { kind: "d", id: i.id, nom: i.nom }; const g = msgGoal(m); return g ? { kind: "g", id: g.id, nom: goalName(g) } : null; };
+const msgTarget = (m) => {
+  const r = msgRef(m);
+  if (r.startsWith("s:")) return { kind: "s", id: "all", nom: L("Courses", "Shopping") };
+  if (r.startsWith("c:")) {
+    const a = acOf(r.slice(2));
+    return { kind: "c", id: r.slice(2), nom: (a && (a.contact || a.nom)) || L("Argent confié", "Entrusted money"), conf: true };
+  }
+  const i = msgItem(m); if (i) return { kind: "d", id: i.id, nom: i.nom };
+  const g = msgGoal(m); return g ? { kind: "g", id: g.id, nom: goalName(g) } : null;
+};
 const msgsForRef = (ref) => (S.ms || []).filter((m) => !m.traite && msgRef(m) === ref);
 const msgsFor = (itemId) => msgsForRef("d:" + itemId);
 
@@ -4832,7 +5011,7 @@ function msgCard(m) {
     ${note ? `<p class="zfoot" style="text-align:left;margin:6px 0 0">« ${esc(note)} »</p>` : ""}
     <div class="two" style="margin-top:10px"><button class="pb" data-a="msgread" data-id="${m.id}">${L("Ignorer", "Dismiss")}</button><button class="pp" data-a="msgdo" data-id="${m.id}">${m.kind === "reopen" ? L("Repartager", "Share again") : m.kind === "claim" ? L("Régler", "Pay") : L("Enregistrer", "Record")}</button></div></div>`;
 }
-function msgDone(m) { m.traite = true; sync("saveMessage", { id: m.id, traite: true }); }
+function msgDone(m) { m.traite = true; m.supprime = true; sync("saveMessage", { id: m.id, traite: true, supprime: true }); sync("setDeleted", "ms", m.id, true); S.ms = (S.ms || []).filter((x) => x.id !== m.id); }
 
 /* côté destinataire : envoi + retour toujours visible dans la page ou la feuille */
 async function msgPost(extra) {
@@ -4986,8 +5165,10 @@ function msgDetail(id) {
     <div class="two">${m.traite ? `<button class="pb" data-a="msglist">${L("Retour", "Back")}</button>` : `<button class="pb" data-a="msgskip2" data-id="${m.id}">${L("Ignorer", "Dismiss")}</button><button class="pp" data-a="msgact" data-id="${m.id}">${act}</button>`}</div>`);
 }
 function shopAddFrom(m) {
-  const o = { id: uid(), nom: noLrm(m.note), qte: m.montant > 1 ? String(m.montant) : "", prix: 0, freq: 0, lastBought: "", priorite: "NORMALE", date: today(), creeLe: rcNow() };
-  S.shop.push(o); sync("saveShop", o); msgDone(m); render(); toast(L("Course ajoutée", "Item added"));
+  const r = msgRef(m);
+  const confId = r.startsWith("c:") ? r.slice(2) : "";
+  const o = { id: uid(), nom: noLrm(m.note), qte: m.montant > 1 ? String(m.montant) : "", prix: 0, freq: 0, lastBought: "", priorite: "NORMALE", date: today(), creeLe: rcNow(), compte: confId || "", note: confId ? "confiance:owner:" + confId : "" };
+  S.shop.push(o); sync("saveShop", o); msgDone(m); render(); toast(L("Course ajoutée", "Item added") + (confId ? " · " + L("compte confié", "entrusted account") : ""));
 }
 function msgAct(m) {
   const i = msgItem(m);
@@ -5800,14 +5981,18 @@ function expForm(id, pre) {
       q < 0 ? D2.exp.push(o) : D2.exp[q] = o;
     })) return;
     const k = S.exp.findIndex((x) => x.id === o.id);
+    const rep = $("#x_rep") ? $("#x_rep").value : "";
     k < 0 ? S.exp.push(o) : S.exp[k] = o;
     closeSheet();
     render();
     sync("saveExpense", o);
-    const rep = $("#x_rep") ? $("#x_rep").value : "";
-    delete o.rep;
-    if (rep && k < 0) createRecurring(o, rep);
-    if (o.type === "REV" && k < 0) setTimeout(() => zbbModal(o.id), 300);
+    const after = () => {
+      delete o.rep;
+      if (rep && k < 0) createRecurring(o, rep);
+      if (o.type === "REV" && k < 0) setTimeout(() => zbbModal(o.id), 300);
+    };
+    if (o.type === "DEP" && k < 0 && acOf(o.compte) && acOf(o.compte).type === "CONF") askConfianceDest(o, after);
+    else after();
   };
 }
 // === COURSES ===
@@ -5930,6 +6115,10 @@ function buy(id, paid) {
     S.exp.push(ex);
     i.expId = ex.id;
     sync("saveExpense", ex);
+    if (String(i.note || "").includes("confiance:owner") || (acOf(ex.compte) && acOf(ex.compte).type === "CONF" && String(i.note || "").includes("confiance:owner")))
+      onConfianceSpend(ex, true);
+    else if (acOf(ex.compte) && acOf(ex.compte).type === "CONF")
+      askConfianceDest(ex);
   } else i.expId = "";
   render();
   sync("saveShop", i);
@@ -5987,6 +6176,7 @@ function render() {
   if (document.body) {
     document.body.classList.toggle("bh", gr);
     document.body.classList.toggle("hm", S.tab === "home");
+  if (S.tab === "home") resetIdle(); else clearTimeout(idleT);
   }
   if (document.documentElement) document.documentElement.classList.toggle("bh", gr);
   const T = { debts: "Dettes", exp: "Budget", shop: "Courses", set: "R\xE9glages" }[S.tab], hdr = `<div class="hbar"><button class="hbtn" data-a="${S.tab === "set" ? "gear" : "back"}" aria-label="Retour">${BACK}</button>${S.tab === "set" ? "<span></span>" : `<button class="hbtn" data-a="gear" aria-label="R\xE9glages">${SVG(IC.gear)}</button>`}</div><div class="ptr"><h1 class="ptt">${T}</h1>${S.tab === "exp" ? '<div class="ptrb"><button class="pill2" data-a="zbb">Plan ZBB</button><button class="pill2" data-a="accs">Comptes</button></div>' : ""}</div>`;
@@ -6220,6 +6410,8 @@ document.addEventListener("click", (e) => {
   if (D.at) {
     AC.type = D.at;
     sib();
+    const row = document.getElementById("a_contact_row");
+    if (row) row.style.display = AC.type === "CONF" ? "" : "none";
     return;
   }
   if (D.ac) {
@@ -6400,7 +6592,10 @@ document.addEventListener("click", (e) => {
   else if (a === "ajuDel") ajuDel(id);
   else if (a === "integrity") integritySheet();
   else if (a === "zbbrev") zbbModal(id || null);
-  else if (a === "sts") stsSheet();
+  else if (a === "sts") { closeImmersive(); stsSheet(); }
+  else if (a === "imsum") immersiveSum(false);
+  else if (a === "imclose") closeImmersive();
+  else if (a === "dime") dimePaySheet();
   else if (a === "advgo") advGo(id);
   else if (a === "sumgo") { S.tab = id; render(); scrollTo(0, 0); }
   else if (a === "share") shareSheet(id);
@@ -6616,6 +6811,29 @@ new MutationObserver((ms) => {
 setInterval(() => {
   if (S.tab === "home" && !document.hidden && !document.activeElement.matches("input") && !$("#sh.on")) cowSay(1);
 }, 8e3);
+
+["pointerdown","touchstart","keydown","scroll"].forEach((ev) => document.addEventListener(ev, () => { if (document.getElementById("imsum") && ev !== "scroll") return; resetIdle(); }, { passive: true }));
+/* Swipe depuis le bord gauche pour fermer une feuille (style iOS) */
+(function () {
+  let x0 = 0, y0 = 0, tracking = false;
+  document.addEventListener("touchstart", (e) => {
+    if (!e.touches[0] || e.touches[0].clientX > 28) { tracking = false; return; }
+    if (!$("#sh.on") && !document.getElementById("imsum")) { tracking = false; return; }
+    tracking = true; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener("touchend", (e) => {
+    if (!tracking) return;
+    tracking = false;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - x0, dy = Math.abs(t.clientY - y0);
+    if (dx > 80 && dy < 60) {
+      if (document.getElementById("imsum")) closeImmersive();
+      else if ($("#sh.on")) closeSheet();
+    }
+  }, { passive: true });
+})();
+
 const SHP = (() => { try { const m = /^#p=([\w-]+)$/.exec(location.hash); return m ? b64d(m[1]) : null; } catch (e) { return null; } })();
 const SHL = /^#l=([\w-]+)\.([\w-]+)$/.exec(location.hash);
 SHP ? shareView(SHP) : SHL ? liveView(SHL[1], SHL[2]) : load();
